@@ -1,20 +1,25 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/oxyuan/ruleforge/rule"
 )
 
+const MaxRuleGroups = 1024
+
+var ErrTooManyGroups = errors.New("规则组展开数量超出上限")
+
 type Clause struct {
-	Code     int
-	Operator rule.Operator
-	Value    string
+	Code     int           `json:"code"`
+	Operator rule.Operator `json:"operator"`
+	Value    string        `json:"value"`
 }
 
 type Group struct {
-	Clauses []Clause
+	Clauses []Clause `json:"clauses"`
 }
 
 func TokensFromGroups(groups []Group) []rule.Token {
@@ -43,6 +48,73 @@ func TokensFromGroups(groups []Group) []rule.Token {
 		}
 	}
 	return tokens
+}
+
+func (e *Engine) GroupsFromTokens(tokens []rule.Token) ([]Group, error) {
+	node, err := e.parse(tokens)
+	if err != nil {
+		return nil, err
+	}
+	return groupsFromNode(node)
+}
+
+func groupsFromNode(node *rule.Node) ([]Group, error) {
+	if node == nil {
+		return nil, fmt.Errorf("表达式树不能为空")
+	}
+	if node.Kind == rule.KindOperator && node.Operator == rule.OpOr {
+		left, err := groupsFromNode(node.Left)
+		if err != nil {
+			return nil, err
+		}
+		right, err := groupsFromNode(node.Right)
+		if err != nil {
+			return nil, err
+		}
+		if len(left) > MaxRuleGroups-len(right) {
+			return nil, tooManyGroupsError()
+		}
+		groups := make([]Group, 0, len(left)+len(right))
+		groups = append(groups, left...)
+		groups = append(groups, right...)
+		return groups, nil
+	}
+	if node.Kind == rule.KindOperator && node.Operator == rule.OpAnd {
+		left, err := groupsFromNode(node.Left)
+		if err != nil {
+			return nil, err
+		}
+		right, err := groupsFromNode(node.Right)
+		if err != nil {
+			return nil, err
+		}
+		if len(left) > MaxRuleGroups/len(right) {
+			return nil, tooManyGroupsError()
+		}
+		groups := make([]Group, 0, len(left)*len(right))
+		for _, leftGroup := range left {
+			for _, rightGroup := range right {
+				clauses := make([]Clause, 0, len(leftGroup.Clauses)+len(rightGroup.Clauses))
+				clauses = append(clauses, leftGroup.Clauses...)
+				clauses = append(clauses, rightGroup.Clauses...)
+				groups = append(groups, Group{Clauses: clauses})
+			}
+		}
+		return groups, nil
+	}
+	if node.Kind == rule.KindOperator && node.Left != nil && node.Left.Kind == rule.KindCondition &&
+		node.Right != nil && node.Right.Kind == rule.KindValue {
+		return []Group{{Clauses: []Clause{{
+			Code:     node.Left.Code,
+			Operator: node.Operator,
+			Value:    node.Right.Value,
+		}}}}, nil
+	}
+	return nil, fmt.Errorf("规则节点无法转换为规则组")
+}
+
+func tooManyGroupsError() error {
+	return fmt.Errorf("%w: 上限 %d", ErrTooManyGroups, MaxRuleGroups)
 }
 
 func (e *Engine) ValidateGroups(groups []Group) error {
