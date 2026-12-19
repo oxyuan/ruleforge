@@ -29,20 +29,31 @@ func WithEvaluationMode(mode EvaluationMode) Option {
 	}
 }
 
+// WithTrace 设置是否记录求值追踪，默认开启。
+func WithTrace(enabled bool) Option {
+	return func(engine *Engine) {
+		engine.traceEnabled = enabled
+	}
+}
+
 type Engine struct {
 	registry       *registry.Registry
 	evaluationMode EvaluationMode
+	traceEnabled   bool
 }
 
 func New(reg *registry.Registry, options ...Option) (*Engine, error) {
 	if reg == nil {
 		return nil, fmt.Errorf("注册表不能为空")
 	}
-	eng := &Engine{registry: reg, evaluationMode: FullEvaluation}
+	eng := &Engine{registry: reg, evaluationMode: FullEvaluation, traceEnabled: true}
 	for _, option := range options {
 		if option != nil {
 			option(eng)
 		}
+	}
+	if eng.evaluationMode != FullEvaluation && eng.evaluationMode != ShortCircuitEvaluation {
+		return nil, fmt.Errorf("不支持的求值模式: %d", eng.evaluationMode)
 	}
 	return eng, nil
 }
@@ -63,6 +74,10 @@ func (e *Engine) EvaluationMode() EvaluationMode {
 	return e.evaluationMode
 }
 
+func (e *Engine) TraceEnabled() bool {
+	return e.traceEnabled
+}
+
 type Result struct {
 	Matched      bool              `json:"matched"`
 	Trace        string            `json:"trace"`
@@ -73,15 +88,15 @@ type Result struct {
 func (e *Engine) Match(tokens []rule.Token, ctx *rule.Context) Result {
 	if len(tokens) == 0 {
 		err := fmt.Errorf("规则 Token 列表为空")
-		return Result{Trace: fmt.Sprintf("规则校验失败: %s\n", err), Err: err}
+		return e.failureResult(err, "规则校验失败: %s\n", err)
 	}
 	if ctx == nil {
 		err := fmt.Errorf("匹配上下文不能为空")
-		return Result{Trace: fmt.Sprintf("匹配上下文为空: %s\n", err), Err: err}
+		return e.failureResult(err, "匹配上下文为空: %s\n", err)
 	}
 	node, err := e.parse(tokens)
 	if err != nil {
-		return Result{Trace: fmt.Sprintf("规则校验失败: %s\n", err), Err: err}
+		return e.failureResult(err, "规则校验失败: %s\n", err)
 	}
 	return e.matchNode(node, ctx)
 }
@@ -89,16 +104,19 @@ func (e *Engine) Match(tokens []rule.Token, ctx *rule.Context) Result {
 func (e *Engine) MatchNode(node *rule.Node, ctx *rule.Context) Result {
 	if node == nil {
 		err := fmt.Errorf("表达式树不能为空")
-		return Result{Trace: "表达式树为空\n", Err: err}
+		return e.failureResult(err, "表达式树为空\n")
 	}
 	if ctx == nil {
 		err := fmt.Errorf("匹配上下文不能为空")
-		return Result{Trace: fmt.Sprintf("匹配上下文为空: %s\n", err), Err: err}
+		return e.failureResult(err, "匹配上下文为空: %s\n", err)
 	}
 	return e.matchNode(node, ctx)
 }
 
 func (e *Engine) matchNode(node *rule.Node, ctx *rule.Context) Result {
+	if !e.traceEnabled {
+		return Result{Matched: e.Evaluate(node, ctx, nil)}
+	}
 	trace := rule.NewTrace()
 	matched := e.Evaluate(node, ctx, trace)
 	return Result{
@@ -106,6 +124,13 @@ func (e *Engine) matchNode(node *rule.Node, ctx *rule.Context) Result {
 		Trace:        trace.String(),
 		TraceEntries: trace.Entries(),
 	}
+}
+
+func (e *Engine) failureResult(err error, traceFormat string, args ...any) Result {
+	if !e.traceEnabled {
+		return Result{Err: err}
+	}
+	return Result{Trace: fmt.Sprintf(traceFormat, args...), Err: err}
 }
 
 func (e *Engine) RequiredSources(tokens []rule.Token) (condition.SourceSet, error) {

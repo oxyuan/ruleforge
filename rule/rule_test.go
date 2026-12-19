@@ -354,3 +354,24 @@ func TestOperatorSetsReturnCopies(t *testing.T) {
 		}
 	}
 }
+
+func TestNilTraceIsSafeNoop(t *testing.T) {
+	var trace *rule.Trace
+	trace.Append("说明")
+	trace.Appendf("value=%d", 1)
+	trace.AppendResult(true, "条件通过")
+	trace.BeginGroup("AND")
+	trace.AppendResult(false, "条件失败")
+	trace.EndGroup(false)
+	trace.Reset()
+	if trace.String() != "" {
+		t.Fatalf("nil 追踪字符串应为空: %q", trace.String())
+	}
+	if entries := trace.Entries(); entries == nil || len(entries) != 0 {
+		t.Fatalf("nil 追踪条目应为空: %#v", entries)
+	}
+	encoded, err := trace.MarshalJSON()
+	if err != nil || string(encoded) != "[]" {
+		t.Fatalf("nil 追踪 JSON 应为空数组: %s %v", encoded, err)
+	}
+}

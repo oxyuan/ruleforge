@@ -68,7 +68,7 @@ func (e *Engine) CompileDocument(doc rule.Document) (*rule.Node, error) {
 func (e *Engine) MatchDocument(doc rule.Document, ctx *rule.Context) Result {
 	node, err := e.CompileDocument(doc)
 	if err != nil {
-		return Result{Trace: fmt.Sprintf("规则校验失败: %s\n", err), Err: err}
+		return e.failureResult(err, "规则校验失败: %s\n", err)
 	}
 	return e.MatchNode(node, ctx)
 }

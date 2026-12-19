@@ -121,3 +121,63 @@ func TestShortCircuitEvaluationAppliesToNestedNodes(t *testing.T) {
 		t.Fatalf("外层 OR 应继续求值右分支: %s", result.Trace)
 	}
 }
+
+func TestTraceSwitchControlsEvaluationTrace(t *testing.T) {
+	eng, err := engine.New(testkit.Registry(), engine.WithTrace(false))
+	if err != nil {
+		t.Fatalf("构造无追踪引擎失败: %v", err)
+	}
+	if eng.TraceEnabled() {
+		t.Fatal("WithTrace(false) 应关闭求值追踪")
+	}
+	tokens := testkit.InnerComplexTokens()
+	context := rule.NewContext().
+		Set("tags", []int{1}).
+		Set("priorities", []int{8}).
+		Set("statuses", []int{2})
+
+	matched := eng.Match(tokens, context)
+	if matched.Err != nil || !matched.Matched {
+		t.Fatalf("无追踪匹配结果不正确: %+v", matched)
+	}
+	if matched.Trace != "" || len(matched.TraceEntries) != 0 {
+		t.Fatalf("关闭追踪后不应生成追踪内容: %+v", matched)
+	}
+
+	miss := eng.Match(tokens, rule.NewContext())
+	if miss.Err != nil || miss.Matched {
+		t.Fatalf("无追踪未命中结果不正确: %+v", miss)
+	}
+	if miss.Trace != "" || len(miss.TraceEntries) != 0 {
+		t.Fatalf("关闭追踪后未命中不应生成追踪内容: %+v", miss)
+	}
+
+	invalid := eng.Match(testkit.ComparisonTokens(999, rule.OpEqual, "1"), context)
+	if invalid.Matched || invalid.Err == nil || invalid.Trace != "" || len(invalid.TraceEntries) != 0 {
+		t.Fatalf("关闭追踪后校验失败应只返回错误: %+v", invalid)
+	}
+	emptyContext := eng.Match(tokens, nil)
+	if emptyContext.Matched || emptyContext.Err == nil || emptyContext.Trace != "" {
+		t.Fatalf("关闭追踪后空上下文应只返回错误: %+v", emptyContext)
+	}
+	doc := rule.NewDocument("", tokens)
+	if result := eng.MatchDocument(doc, nil); result.Err == nil || result.Trace != "" {
+		t.Fatalf("关闭追踪后文档匹配失败应只返回错误: %+v", result)
+	}
+
+	node, err := eng.Compile(tokens)
+	if err != nil {
+		t.Fatalf("编译规则失败: %v", err)
+	}
+	nodeResult := eng.MatchNode(node, context)
+	if nodeResult.Err != nil || !nodeResult.Matched || nodeResult.Trace != "" || len(nodeResult.TraceEntries) != 0 {
+		t.Fatalf("无追踪 MatchNode 结果不正确: %+v", nodeResult)
+	}
+	trace := rule.NewTrace()
+	if !eng.Evaluate(node, context, trace) || len(trace.Entries()) == 0 {
+		t.Fatalf("Evaluate 传入非空 Trace 时应记录追踪: %s", trace.String())
+	}
+	if !eng.Evaluate(node, context, nil) {
+		t.Fatal("Evaluate 传入 nil Trace 时仍应完成求值")
+	}
+}

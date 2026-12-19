@@ -40,14 +40,23 @@ func NewTrace() *Trace {
 }
 
 func (t *Trace) Append(message string) {
+	if t == nil {
+		return
+	}
 	t.appendNode(&traceNode{kind: TraceKindNote, message: message})
 }
 
 func (t *Trace) Appendf(format string, args ...any) {
+	if t == nil {
+		return
+	}
 	t.Append(fmt.Sprintf(format, args...))
 }
 
 func (t *Trace) AppendResult(passed bool, format string, args ...any) {
+	if t == nil {
+		return
+	}
 	t.appendNode(&traceNode{
 		kind:      TraceKindCondition,
 		message:   fmt.Sprintf(format, args...),
@@ -57,13 +66,16 @@ func (t *Trace) AppendResult(passed bool, format string, args ...any) {
 }
 
 func (t *Trace) BeginGroup(label string) {
+	if t == nil {
+		return
+	}
 	node := &traceNode{kind: TraceKindGroup, message: label, hasResult: true}
 	t.appendNode(node)
 	t.stack = append(t.stack, node)
 }
 
 func (t *Trace) EndGroup(passed bool) {
-	if len(t.stack) == 0 {
+	if t == nil || len(t.stack) == 0 {
 		return
 	}
 	last := len(t.stack) - 1
@@ -73,6 +85,9 @@ func (t *Trace) EndGroup(passed bool) {
 }
 
 func (t *Trace) String() string {
+	if t == nil {
+		return ""
+	}
 	var builder strings.Builder
 	for i, root := range t.roots {
 		writeTraceNode(&builder, root, "", i == len(t.roots)-1, true)
@@ -111,6 +126,9 @@ func (n *traceNode) entry() TraceEntry {
 }
 
 func (t *Trace) Reset() {
+	if t == nil {
+		return
+	}
 	t.roots = nil
 	t.stack = nil
 }

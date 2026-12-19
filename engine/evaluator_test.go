@@ -110,6 +110,12 @@ func TestEngineConstruction(t *testing.T) {
 	if eng.Registry() == nil {
 		t.Fatal("Engine 应持有注册表")
 	}
+	if !eng.TraceEnabled() {
+		t.Fatal("Engine 默认应开启求值追踪")
+	}
+	if _, err := engine.New(testkit.Registry(), engine.WithEvaluationMode(engine.EvaluationMode(99))); err == nil || !strings.Contains(err.Error(), "不支持的求值模式") {
+		t.Fatalf("未知求值模式应构造失败: %v", err)
+	}
 
 	defer func() {
 		if recover() == nil {
