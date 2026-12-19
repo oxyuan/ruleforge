@@ -44,6 +44,10 @@ func NewValueToken(value string) Token {
 	return Token{Kind: KindValue, Value: value}
 }
 
+func NewComparisonTokens(code int, op Operator, value string) []Token {
+	return []Token{NewConditionToken(code), NewOperatorToken(op), NewValueToken(value)}
+}
+
 func (t Token) ConditionCode() (int, bool) {
 	if t.Kind != KindCondition {
 		return 0, false

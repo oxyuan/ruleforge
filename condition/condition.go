@@ -3,6 +3,7 @@ package condition
 import (
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/oxyuan/ruleforge/rule"
 )
@@ -120,6 +121,43 @@ func NewBaseCondition[T comparable](definition Definition, buildDomain func() *V
 		buildDomain: buildDomain,
 		actual:      actual,
 	}
+}
+
+func NewEnumCondition(definition Definition, options []Option, contextKey string) *BaseCondition[int] {
+	copiedOptions := append([]Option(nil), options...)
+	return NewBaseCondition[int](
+		definition,
+		func() *ValueDomain[int] { return EnumDomain(copiedOptions) },
+		func(ctx *rule.Context) []int { return ctx.Ints(contextKey) },
+	)
+}
+
+func NewCodeCondition(definition Definition, unit, contextKey string) *BaseCondition[int] {
+	return NewBaseCondition[int](
+		definition,
+		func() *ValueDomain[int] { return CodeDomain(nil, unit) },
+		func(ctx *rule.Context) []int { return ctx.Ints(contextKey) },
+	)
+}
+
+func NewDateCondition(definition Definition, unit, contextKey string) *BaseCondition[time.Time] {
+	return NewBaseCondition[time.Time](
+		definition,
+		func() *ValueDomain[time.Time] { return DateDomain(unit) },
+		func(ctx *rule.Context) []time.Time {
+			if date, ok := ctx.Date(contextKey); ok && !date.IsZero() {
+				return []time.Time{date}
+			}
+			dates := ctx.Dates(contextKey)
+			result := make([]time.Time, 0, len(dates))
+			for _, date := range dates {
+				if !date.IsZero() {
+					result = append(result, date)
+				}
+			}
+			return result
+		},
+	)
 }
 
 func (c *BaseCondition[T]) Code() int {
