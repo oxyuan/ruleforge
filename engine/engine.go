@@ -13,7 +13,7 @@ import (
 type EvaluationMode int
 
 const (
-	// FullEvaluation 求值逻辑节点两侧子树，保留完整过程日志。
+	// FullEvaluation 求值逻辑节点两侧子树，保留完整过程追踪。
 	FullEvaluation EvaluationMode = iota
 	// ShortCircuitEvaluation 按逻辑语义短路求值，跳过可确定的右侧子树。
 	ShortCircuitEvaluation
@@ -65,7 +65,7 @@ func (e *Engine) EvaluationMode() EvaluationMode {
 
 type Result struct {
 	Matched bool
-	Log     string
+	Trace   string
 }
 
 func (e *Engine) Match(tokens []rule.Token, ctx *rule.Context) Result {
@@ -73,15 +73,15 @@ func (e *Engine) Match(tokens []rule.Token, ctx *rule.Context) Result {
 		return Result{}
 	}
 	if err := e.Validate(tokens); err != nil {
-		return Result{Matched: false, Log: fmt.Sprintf("规则校验失败: %s\n", err.Error())}
+		return Result{Matched: false, Trace: fmt.Sprintf("规则校验失败: %s\n", err.Error())}
 	}
 	node := buildTree(tokens)
 	if node == nil {
-		return Result{Matched: false, Log: "表达式树构建失败\n"}
+		return Result{Matched: false, Trace: "表达式树构建失败\n"}
 	}
-	log := rule.NewMatchLog()
-	matched := e.Evaluate(node, ctx, log)
-	return Result{Matched: matched, Log: log.String()}
+	trace := rule.NewTrace()
+	matched := e.Evaluate(node, ctx, trace)
+	return Result{Matched: matched, Trace: trace.String()}
 }
 
 func (e *Engine) RequiredSources(tokens []rule.Token) (condition.SourceSet, error) {

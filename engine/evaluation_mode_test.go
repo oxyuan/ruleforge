@@ -41,14 +41,14 @@ func TestShortCircuitEvaluationSkipsRedundantRightBranch(t *testing.T) {
 	)
 	orResult := eng.Match(orTokens, rule.NewContext().Set("statuses", []int{2}).Set("tags", []int{}))
 	if !orResult.Matched {
-		t.Fatalf("左分支为真时 OR 应匹配: %s", orResult.Log)
+		t.Fatalf("左分支为真时 OR 应匹配: %s", orResult.Trace)
 	}
-	wantOrLog := "OR {\n" +
+	wantOrTrace := "OR {\n" +
 		"    [状态] 等于 [2]: 实际=[2], 期望=[2] (集合完全相等) ✓\n" +
 		"    右侧分支短路跳过\n" +
 		"} ✓\n"
-	if orResult.Log != wantOrLog {
-		t.Fatalf("短路 OR 日志不符合预期:\ngot:\n%s\nwant:\n%s", orResult.Log, wantOrLog)
+	if orResult.Trace != wantOrTrace {
+		t.Fatalf("短路 OR 追踪不符合预期:\ngot:\n%s\nwant:\n%s", orResult.Trace, wantOrTrace)
 	}
 
 	andTokens := testkit.JoinTokens(rule.OpAnd,
@@ -57,14 +57,14 @@ func TestShortCircuitEvaluationSkipsRedundantRightBranch(t *testing.T) {
 	)
 	andResult := eng.Match(andTokens, rule.NewContext().Set("tags", []int{}).Set("statuses", []int{2}))
 	if andResult.Matched {
-		t.Fatalf("左分支为假时 AND 不应匹配: %s", andResult.Log)
+		t.Fatalf("左分支为假时 AND 不应匹配: %s", andResult.Trace)
 	}
-	wantAndLog := "AND {\n" +
+	wantAndTrace := "AND {\n" +
 		"    [标签] 等于 [1]: 实际=[], 期望=[1] (实际值为空或数量不匹配) ✗\n" +
 		"    右侧分支短路跳过\n" +
 		"} ✗\n"
-	if andResult.Log != wantAndLog {
-		t.Fatalf("短路 AND 日志不符合预期:\ngot:\n%s\nwant:\n%s", andResult.Log, wantAndLog)
+	if andResult.Trace != wantAndTrace {
+		t.Fatalf("短路 AND 追踪不符合预期:\ngot:\n%s\nwant:\n%s", andResult.Trace, wantAndTrace)
 	}
 }
 
@@ -77,10 +77,10 @@ func TestShortCircuitEvaluationEvaluatesNecessaryRightBranch(t *testing.T) {
 	)
 	orResult := eng.Match(orTokens, rule.NewContext().Set("statuses", []int{}).Set("tags", []int{8}))
 	if !orResult.Matched {
-		t.Fatalf("左分支为假时 OR 应继续求值右分支: %s", orResult.Log)
+		t.Fatalf("左分支为假时 OR 应继续求值右分支: %s", orResult.Trace)
 	}
-	if !strings.Contains(orResult.Log, "[标签]") || strings.Contains(orResult.Log, "短路跳过") {
-		t.Fatalf("OR 右分支应被执行: %s", orResult.Log)
+	if !strings.Contains(orResult.Trace, "[标签]") || strings.Contains(orResult.Trace, "短路跳过") {
+		t.Fatalf("OR 右分支应被执行: %s", orResult.Trace)
 	}
 
 	andTokens := testkit.JoinTokens(rule.OpAnd,
@@ -89,10 +89,10 @@ func TestShortCircuitEvaluationEvaluatesNecessaryRightBranch(t *testing.T) {
 	)
 	andResult := eng.Match(andTokens, rule.NewContext().Set("tags", []int{1}).Set("statuses", []int{2}))
 	if !andResult.Matched {
-		t.Fatalf("左分支为真时 AND 应继续求值右分支: %s", andResult.Log)
+		t.Fatalf("左分支为真时 AND 应继续求值右分支: %s", andResult.Trace)
 	}
-	if !strings.Contains(andResult.Log, "[状态]") || strings.Contains(andResult.Log, "短路跳过") {
-		t.Fatalf("AND 右分支应被执行: %s", andResult.Log)
+	if !strings.Contains(andResult.Trace, "[状态]") || strings.Contains(andResult.Trace, "短路跳过") {
+		t.Fatalf("AND 右分支应被执行: %s", andResult.Trace)
 	}
 }
 
@@ -114,12 +114,12 @@ func TestShortCircuitEvaluationAppliesToNestedNodes(t *testing.T) {
 
 	result := eng.Match(tokens, context)
 	if !result.Matched {
-		t.Fatalf("嵌套短路求值结果不正确: %s", result.Log)
+		t.Fatalf("嵌套短路求值结果不正确: %s", result.Trace)
 	}
-	if strings.Contains(result.Log, "[状态]") {
-		t.Fatalf("内层 AND 短路后不应求值状态分支: %s", result.Log)
+	if strings.Contains(result.Trace, "[状态]") {
+		t.Fatalf("内层 AND 短路后不应求值状态分支: %s", result.Trace)
 	}
-	if !strings.Contains(result.Log, "[优先级]") {
-		t.Fatalf("外层 OR 应继续求值右分支: %s", result.Log)
+	if !strings.Contains(result.Trace, "[优先级]") {
+		t.Fatalf("外层 OR 应继续求值右分支: %s", result.Trace)
 	}
 }

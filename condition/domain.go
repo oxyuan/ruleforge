@@ -18,7 +18,7 @@ type Domain interface {
 }
 
 type Comparator[T comparable] interface {
-	Compare(actual []T, op rule.Operator, rawValue, conditionLabel string, log *rule.MatchLog) bool
+	Compare(actual []T, op rule.Operator, rawValue, conditionLabel string, trace *rule.Trace) bool
 }
 
 type ValueDomain[T comparable] struct {

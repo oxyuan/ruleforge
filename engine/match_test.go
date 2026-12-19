@@ -17,19 +17,19 @@ func TestMatchSimpleComplexAndLogging(t *testing.T) {
 	context := rule.NewContext().Set("tags", []int{1})
 	result := eng.Match(testkit.ComparisonTokens(testkit.CodeTag, rule.OpEqual, "1"), context)
 	if !result.Matched {
-		t.Fatalf("规则应匹配: %s", result.Log)
+		t.Fatalf("规则应匹配: %s", result.Trace)
 	}
-	wantLog := "[标签] 等于 [1]: 实际=[1], 期望=[1] (集合完全相等) ✓\n"
-	if result.Log != wantLog {
-		t.Fatalf("单条件日志不符合预期:\ngot:  %q\nwant: %q", result.Log, wantLog)
+	wantTrace := "[标签] 等于 [1]: 实际=[1], 期望=[1] (集合完全相等) ✓\n"
+	if result.Trace != wantTrace {
+		t.Fatalf("单条件追踪不符合预期:\ngot:  %q\nwant: %q", result.Trace, wantTrace)
 	}
 
 	miss := eng.Match(testkit.ComparisonTokens(testkit.CodeTag, rule.OpEqual, "8"), context)
 	if miss.Matched {
 		t.Fatal("实际值与期望值不同时不应匹配")
 	}
-	if !strings.Contains(miss.Log, "✗") || !strings.Contains(miss.Log, "标签") {
-		t.Fatalf("失败日志应包含条件与失败标记: %s", miss.Log)
+	if !strings.Contains(miss.Trace, "✗") || !strings.Contains(miss.Trace, "标签") {
+		t.Fatalf("失败追踪应包含条件与失败标记: %s", miss.Trace)
 	}
 
 	andTokens := testkit.JoinTokens(rule.OpAnd,
@@ -39,14 +39,14 @@ func TestMatchSimpleComplexAndLogging(t *testing.T) {
 	andContext := rule.NewContext().Set("tags", []int{1}).Set("statuses", []int{2})
 	andResult := eng.Match(andTokens, andContext)
 	if !andResult.Matched {
-		t.Fatalf("AND 规则应匹配: %s", andResult.Log)
+		t.Fatalf("AND 规则应匹配: %s", andResult.Trace)
 	}
-	wantAndLog := "AND {\n" +
+	wantAndTrace := "AND {\n" +
 		"    [标签] 等于 [1]: 实际=[1], 期望=[1] (集合完全相等) ✓\n" +
 		"    [状态] 等于 [2]: 实际=[2], 期望=[2] (集合完全相等) ✓\n" +
 		"} ✓\n"
-	if andResult.Log != wantAndLog {
-		t.Fatalf("AND 日志不符合预期:\ngot:\n%s\nwant:\n%s", andResult.Log, wantAndLog)
+	if andResult.Trace != wantAndTrace {
+		t.Fatalf("AND 追踪不符合预期:\ngot:\n%s\nwant:\n%s", andResult.Trace, wantAndTrace)
 	}
 
 	innerTokens := testkit.InnerComplexTokens()
@@ -56,10 +56,10 @@ func TestMatchSimpleComplexAndLogging(t *testing.T) {
 		Set("statuses", []int{2})
 	innerResult := eng.Match(innerTokens, innerContext)
 	if !innerResult.Matched {
-		t.Fatalf("复合规则应匹配: %s", innerResult.Log)
+		t.Fatalf("复合规则应匹配: %s", innerResult.Trace)
 	}
-	if !strings.Contains(innerResult.Log, "OR {") || !strings.Contains(innerResult.Log, "AND {") {
-		t.Fatalf("复合规则日志应包含逻辑节点: %s", innerResult.Log)
+	if !strings.Contains(innerResult.Trace, "OR {") || !strings.Contains(innerResult.Trace, "AND {") {
+		t.Fatalf("复合规则追踪应包含逻辑节点: %s", innerResult.Trace)
 	}
 }
 
@@ -73,10 +73,10 @@ func TestFullEvaluationDoesNotShortCircuit(t *testing.T) {
 	orContext := rule.NewContext().Set("statuses", []int{2}).Set("tags", []int{})
 	orResult := eng.Match(orTokens, orContext)
 	if !orResult.Matched {
-		t.Fatalf("左分支为真时 OR 应匹配: %s", orResult.Log)
+		t.Fatalf("左分支为真时 OR 应匹配: %s", orResult.Trace)
 	}
-	if !strings.Contains(orResult.Log, "[标签]") {
-		t.Fatalf("OR 不短路，右分支必须留下日志: %s", orResult.Log)
+	if !strings.Contains(orResult.Trace, "[标签]") {
+		t.Fatalf("OR 不短路，右分支必须留下追踪: %s", orResult.Trace)
 	}
 
 	andTokens := testkit.JoinTokens(rule.OpAnd,
@@ -87,8 +87,8 @@ func TestFullEvaluationDoesNotShortCircuit(t *testing.T) {
 	if andResult.Matched {
 		t.Fatal("实际值为空时 AND 不应匹配")
 	}
-	if !strings.Contains(andResult.Log, "[标签]") || !strings.Contains(andResult.Log, "[状态]") {
-		t.Fatalf("AND 不短路，左右分支都必须留下日志: %s", andResult.Log)
+	if !strings.Contains(andResult.Trace, "[标签]") || !strings.Contains(andResult.Trace, "[状态]") {
+		t.Fatalf("AND 不短路，左右分支都必须留下追踪: %s", andResult.Trace)
 	}
 }
 
@@ -96,28 +96,28 @@ func TestSetSemantics(t *testing.T) {
 	eng := newTestEngine(t)
 
 	tests := []struct {
-		name   string
-		actual []int
-		op     rule.Operator
-		raw    string
-		want   bool
-		logHas string
+		name     string
+		actual   []int
+		op       rule.Operator
+		raw      string
+		want     bool
+		traceHas string
 	}{
 		{name: "EQUAL 集合完全相等", actual: []int{1, 8}, op: rule.OpEqual, raw: "8,1", want: true},
 		{name: "EQUAL 部分匹配", actual: []int{1, 8}, op: rule.OpEqual, raw: "1", want: false},
 		{name: "EQUAL 超集不匹配", actual: []int{1, 8}, op: rule.OpEqual, raw: "1,8,2", want: false},
 		{name: "EQUAL 实际值去重", actual: []int{1, 1, 8}, op: rule.OpEqual, raw: "1,8", want: true},
 		{name: "EQUAL 期望值重复", actual: []int{1, 8}, op: rule.OpEqual, raw: "1,1", want: false},
-		{name: "EQUAL 实际值为空", actual: nil, op: rule.OpEqual, raw: "1", want: false, logHas: "实际值为空或数量不匹配"},
-		{name: "NOT_EQUAL 有交集不成立", actual: []int{1, 8}, op: rule.OpNotEqual, raw: "1", want: false, logHas: "存在交集"},
+		{name: "EQUAL 实际值为空", actual: nil, op: rule.OpEqual, raw: "1", want: false, traceHas: "实际值为空或数量不匹配"},
+		{name: "NOT_EQUAL 有交集不成立", actual: []int{1, 8}, op: rule.OpNotEqual, raw: "1", want: false, traceHas: "存在交集"},
 		{name: "NOT_EQUAL 完全不相交成立", actual: []int{1, 8}, op: rule.OpNotEqual, raw: "2", want: true},
-		{name: "NOT_EQUAL 实际值为空成立", actual: nil, op: rule.OpNotEqual, raw: "1", want: true, logHas: "实际值为空"},
+		{name: "NOT_EQUAL 实际值为空成立", actual: nil, op: rule.OpNotEqual, raw: "1", want: true, traceHas: "实际值为空"},
 		{name: "IN 有交集成立", actual: []int{1}, op: rule.OpIn, raw: "1,8", want: true},
 		{name: "IN 无交集不成立", actual: []int{2}, op: rule.OpIn, raw: "1,8", want: false},
-		{name: "IN 实际值为空不成立", actual: nil, op: rule.OpIn, raw: "1", want: false, logHas: "实际值为空"},
-		{name: "NOT_IN 有交集不成立", actual: []int{1}, op: rule.OpNotIn, raw: "1,8", want: false, logHas: "存在交集"},
+		{name: "IN 实际值为空不成立", actual: nil, op: rule.OpIn, raw: "1", want: false, traceHas: "实际值为空"},
+		{name: "NOT_IN 有交集不成立", actual: []int{1}, op: rule.OpNotIn, raw: "1,8", want: false, traceHas: "存在交集"},
 		{name: "NOT_IN 无交集成立", actual: []int{2}, op: rule.OpNotIn, raw: "1,8", want: true},
-		{name: "NOT_IN 实际值为空成立", actual: nil, op: rule.OpNotIn, raw: "1", want: true, logHas: "实际值为空"},
+		{name: "NOT_IN 实际值为空成立", actual: nil, op: rule.OpNotIn, raw: "1", want: true, traceHas: "实际值为空"},
 	}
 
 	for _, test := range tests {
@@ -125,10 +125,10 @@ func TestSetSemantics(t *testing.T) {
 			context := rule.NewContext().Set("tags", test.actual)
 			result := eng.Match(testkit.ComparisonTokens(testkit.CodeTag, test.op, test.raw), context)
 			if result.Matched != test.want {
-				t.Fatalf("匹配结果不正确: got %v want %v, log: %s", result.Matched, test.want, result.Log)
+				t.Fatalf("匹配结果不正确: got %v want %v, trace: %s", result.Matched, test.want, result.Trace)
 			}
-			if test.logHas != "" && !strings.Contains(result.Log, test.logHas) {
-				t.Fatalf("日志应包含 %q: %s", test.logHas, result.Log)
+			if test.traceHas != "" && !strings.Contains(result.Trace, test.traceHas) {
+				t.Fatalf("追踪应包含 %q: %s", test.traceHas, result.Trace)
 			}
 		})
 	}
@@ -138,22 +138,22 @@ func TestIntegerComparisonSemantics(t *testing.T) {
 	eng := newTestEngine(t)
 
 	tests := []struct {
-		name   string
-		actual []int
-		op     rule.Operator
-		raw    string
-		want   bool
-		logHas string
+		name     string
+		actual   []int
+		op       rule.Operator
+		raw      string
+		want     bool
+		traceHas string
 	}{
-		{name: "5 大于 5 不成立", actual: []int{5}, op: rule.OpGreaterThan, raw: "5", want: false, logHas: "5 <= 5"},
+		{name: "5 大于 5 不成立", actual: []int{5}, op: rule.OpGreaterThan, raw: "5", want: false, traceHas: "5 <= 5"},
 		{name: "5 大于等于 5 成立", actual: []int{5}, op: rule.OpGreaterThanOrEqual, raw: "5", want: true},
-		{name: "5 小于 5 不成立", actual: []int{5}, op: rule.OpLessThan, raw: "5", want: false, logHas: "5 >= 5"},
+		{name: "5 小于 5 不成立", actual: []int{5}, op: rule.OpLessThan, raw: "5", want: false, traceHas: "5 >= 5"},
 		{name: "5 小于等于 5 成立", actual: []int{5}, op: rule.OpLessThanOrEqual, raw: "5", want: true},
 		{name: "5 大于 4 成立", actual: []int{5}, op: rule.OpGreaterThan, raw: "4", want: true},
 		{name: "5 等于 5 成立", actual: []int{5}, op: rule.OpEqual, raw: "5", want: true},
 		{name: "多值全部满足", actual: []int{5, 6}, op: rule.OpGreaterThan, raw: "4", want: true},
-		{name: "多值任一不满足", actual: []int{4, 5}, op: rule.OpGreaterThan, raw: "5", want: false, logHas: "4 <= 5"},
-		{name: "实际值为空不成立", actual: nil, op: rule.OpGreaterThan, raw: "4", want: false, logHas: "实际值为空"},
+		{name: "多值任一不满足", actual: []int{4, 5}, op: rule.OpGreaterThan, raw: "5", want: false, traceHas: "4 <= 5"},
+		{name: "实际值为空不成立", actual: nil, op: rule.OpGreaterThan, raw: "4", want: false, traceHas: "实际值为空"},
 	}
 
 	for _, test := range tests {
@@ -161,10 +161,10 @@ func TestIntegerComparisonSemantics(t *testing.T) {
 			context := rule.NewContext().Set("scores", test.actual)
 			result := eng.Match(testkit.ComparisonTokens(testkit.CodeScore, test.op, test.raw), context)
 			if result.Matched != test.want {
-				t.Fatalf("匹配结果不正确: got %v want %v, log: %s", result.Matched, test.want, result.Log)
+				t.Fatalf("匹配结果不正确: got %v want %v, trace: %s", result.Matched, test.want, result.Trace)
 			}
-			if test.logHas != "" && !strings.Contains(result.Log, test.logHas) {
-				t.Fatalf("日志应包含 %q: %s", test.logHas, result.Log)
+			if test.traceHas != "" && !strings.Contains(result.Trace, test.traceHas) {
+				t.Fatalf("追踪应包含 %q: %s", test.traceHas, result.Trace)
 			}
 		})
 	}
@@ -174,8 +174,8 @@ func TestIntegerComparisonSemantics(t *testing.T) {
 	if invalid.Matched {
 		t.Fatal("期望值不是整数时不应匹配")
 	}
-	if !strings.Contains(invalid.Log, "期望值解析失败") {
-		t.Fatalf("期望值解析失败应写入日志: %s", invalid.Log)
+	if !strings.Contains(invalid.Trace, "期望值解析失败") {
+		t.Fatalf("期望值解析失败应写入追踪: %s", invalid.Trace)
 	}
 }
 
@@ -183,12 +183,12 @@ func TestDateComparisonSemantics(t *testing.T) {
 	eng := newTestEngine(t)
 
 	tests := []struct {
-		name   string
-		actual time.Time
-		op     rule.Operator
-		raw    string
-		want   bool
-		logHas string
+		name     string
+		actual   time.Time
+		op       rule.Operator
+		raw      string
+		want     bool
+		traceHas string
 	}{
 		{name: "晚于较早日期", actual: testkit.MustTime("2023-06-01"), op: rule.OpGreaterThan, raw: "2023-01-01", want: true},
 		{name: "等于边界", actual: testkit.MustTime("2023-06-01"), op: rule.OpGreaterThanOrEqual, raw: "2023-06-01", want: true},
@@ -196,7 +196,7 @@ func TestDateComparisonSemantics(t *testing.T) {
 		{name: "小于等于边界", actual: testkit.MustTime("2023-06-01"), op: rule.OpLessThanOrEqual, raw: "2023-06-01", want: true},
 		{name: "晚于较晚日期不成立", actual: testkit.MustTime("2023-06-01"), op: rule.OpGreaterThan, raw: "2023-06-02", want: false},
 		{name: "早于较早日期不成立", actual: testkit.MustTime("2023-06-01"), op: rule.OpLessThan, raw: "2023-01-01", want: false},
-		{name: "实际日期为零值", actual: time.Time{}, op: rule.OpGreaterThan, raw: "2023-01-01", want: false, logHas: "实际日期为空"},
+		{name: "实际日期为零值", actual: time.Time{}, op: rule.OpGreaterThan, raw: "2023-01-01", want: false, traceHas: "实际日期为空"},
 	}
 
 	for _, test := range tests {
@@ -204,22 +204,22 @@ func TestDateComparisonSemantics(t *testing.T) {
 			context := rule.NewContext().Set("occurredAt", test.actual)
 			result := eng.Match(testkit.ComparisonTokens(testkit.CodeOccurredAt, test.op, test.raw), context)
 			if result.Matched != test.want {
-				t.Fatalf("匹配结果不正确: got %v want %v, log: %s", result.Matched, test.want, result.Log)
+				t.Fatalf("匹配结果不正确: got %v want %v, trace: %s", result.Matched, test.want, result.Trace)
 			}
-			if test.logHas != "" && !strings.Contains(result.Log, test.logHas) {
-				t.Fatalf("日志应包含 %q: %s", test.logHas, result.Log)
+			if test.traceHas != "" && !strings.Contains(result.Trace, test.traceHas) {
+				t.Fatalf("追踪应包含 %q: %s", test.traceHas, result.Trace)
 			}
 		})
 	}
 
 	missing := eng.Match(testkit.ComparisonTokens(testkit.CodeOccurredAt, rule.OpGreaterThan, "2023-01-01"), rule.NewContext())
-	if missing.Matched || !strings.Contains(missing.Log, "实际日期为空") {
-		t.Fatalf("上下文缺失日期时应不匹配并留下日志: %+v", missing)
+	if missing.Matched || !strings.Contains(missing.Trace, "实际日期为空") {
+		t.Fatalf("上下文缺失日期时应不匹配并留下追踪: %+v", missing)
 	}
 
 	invalid := eng.Match(testkit.ComparisonTokens(testkit.CodeOccurredAt, rule.OpGreaterThan, "bad-date"),
 		rule.NewContext().Set("occurredAt", testkit.MustTime("2023-06-01")))
-	if invalid.Matched || !strings.Contains(invalid.Log, "日期格式非法") {
+	if invalid.Matched || !strings.Contains(invalid.Trace, "日期格式非法") {
 		t.Fatalf("非法日期应在校验阶段拦截: %+v", invalid)
 	}
 }
@@ -238,12 +238,12 @@ func TestSpecialConditionSemantics(t *testing.T) {
 	}
 
 	tests := []struct {
-		name    string
-		context *rule.Context
-		op      rule.Operator
-		raw     string
-		want    bool
-		logHas  string
+		name     string
+		context  *rule.Context
+		op       rule.Operator
+		raw      string
+		want     bool
+		traceHas string
 	}{
 		{
 			name:    "基准日期早于结束时间",
@@ -288,20 +288,20 @@ func TestSpecialConditionSemantics(t *testing.T) {
 			want:    false,
 		},
 		{
-			name:    "非终止时间类型缺失日期",
-			context: newContext("2023-06-01", map[int]time.Time{}),
-			op:      rule.OpLessThanOrEqual,
-			raw:     "2",
-			want:    false,
-			logHas:  "未找到对应日期",
+			name:     "非终止时间类型缺失日期",
+			context:  newContext("2023-06-01", map[int]time.Time{}),
+			op:       rule.OpLessThanOrEqual,
+			raw:      "2",
+			want:     false,
+			traceHas: "未找到对应日期",
 		},
 		{
-			name:    "基准日期缺失",
-			context: rule.NewContext().Set("referenceDates", dates),
-			op:      rule.OpLessThanOrEqual,
-			raw:     "2",
-			want:    false,
-			logHas:  "基准日期为空",
+			name:     "基准日期缺失",
+			context:  rule.NewContext().Set("referenceDates", dates),
+			op:       rule.OpLessThanOrEqual,
+			raw:      "2",
+			want:     false,
+			traceHas: "基准日期为空",
 		},
 	}
 
@@ -309,10 +309,10 @@ func TestSpecialConditionSemantics(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			result := eng.Match(testkit.ComparisonTokens(testkit.CodeReferenceDate, test.op, test.raw), test.context)
 			if result.Matched != test.want {
-				t.Fatalf("匹配结果不正确: got %v want %v, log: %s", result.Matched, test.want, result.Log)
+				t.Fatalf("匹配结果不正确: got %v want %v, trace: %s", result.Matched, test.want, result.Trace)
 			}
-			if test.logHas != "" && !strings.Contains(result.Log, test.logHas) {
-				t.Fatalf("日志应包含 %q: %s", test.logHas, result.Log)
+			if test.traceHas != "" && !strings.Contains(result.Trace, test.traceHas) {
+				t.Fatalf("追踪应包含 %q: %s", test.traceHas, result.Trace)
 			}
 		})
 	}
@@ -321,17 +321,17 @@ func TestSpecialConditionSemantics(t *testing.T) {
 func TestMatchRejectsInvalidRulesAndContexts(t *testing.T) {
 	eng := newTestEngine(t)
 
-	if result := eng.Match(nil, rule.NewContext()); result.Matched || result.Log != "" {
+	if result := eng.Match(nil, rule.NewContext()); result.Matched || result.Trace != "" {
 		t.Fatalf("空规则应返回空结果: %+v", result)
 	}
-	if result := eng.Match(testkit.ComparisonTokens(testkit.CodeTag, rule.OpEqual, "1"), nil); result.Matched || result.Log != "" {
+	if result := eng.Match(testkit.ComparisonTokens(testkit.CodeTag, rule.OpEqual, "1"), nil); result.Matched || result.Trace != "" {
 		t.Fatalf("空上下文应返回空结果: %+v", result)
 	}
 
 	invalidCondition := eng.Match(testkit.ComparisonTokens(999, rule.OpEqual, "1"), rule.NewContext())
-	if invalidCondition.Matched || !strings.Contains(invalidCondition.Log, "规则校验失败") ||
-		!strings.Contains(invalidCondition.Log, "无效的条件") {
-		t.Fatalf("无效条件码应返回校验失败日志: %+v", invalidCondition)
+	if invalidCondition.Matched || !strings.Contains(invalidCondition.Trace, "规则校验失败") ||
+		!strings.Contains(invalidCondition.Trace, "无效的条件") {
+		t.Fatalf("无效条件码应返回校验失败追踪: %+v", invalidCondition)
 	}
 
 	invalidOperator := eng.Match([]rule.Token{
@@ -339,13 +339,13 @@ func TestMatchRejectsInvalidRulesAndContexts(t *testing.T) {
 		{Kind: rule.KindOperator, Value: "999"},
 		rule.NewValueToken("1"),
 	}, rule.NewContext())
-	if invalidOperator.Matched || !strings.Contains(invalidOperator.Log, "无效的操作符") {
-		t.Fatalf("无效操作符应返回校验失败日志: %+v", invalidOperator)
+	if invalidOperator.Matched || !strings.Contains(invalidOperator.Trace, "无效的操作符") {
+		t.Fatalf("无效操作符应返回校验失败追踪: %+v", invalidOperator)
 	}
 
 	malformed := eng.Match([]rule.Token{rule.NewConditionToken(testkit.CodeTag), rule.NewValueToken("1")}, rule.NewContext())
-	if malformed.Matched || !strings.Contains(malformed.Log, "条件后必须跟随操作符") {
-		t.Fatalf("结构错误应返回校验失败日志: %+v", malformed)
+	if malformed.Matched || !strings.Contains(malformed.Trace, "条件后必须跟随操作符") {
+		t.Fatalf("结构错误应返回校验失败追踪: %+v", malformed)
 	}
 
 	bareConditionTokens := []rule.Token{
@@ -354,18 +354,18 @@ func TestMatchRejectsInvalidRulesAndContexts(t *testing.T) {
 		rule.NewConditionToken(testkit.CodeStatus), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("2"),
 	}
 	bareResult := eng.Match(bareConditionTokens, rule.NewContext().Set("statuses", []int{2}))
-	if bareResult.Matched || !strings.Contains(bareResult.Log, "非操作符节点") {
-		t.Fatalf("缺少比较的裸条件应不匹配并写入日志: %+v", bareResult)
+	if bareResult.Matched || !strings.Contains(bareResult.Trace, "非操作符节点") {
+		t.Fatalf("缺少比较的裸条件应不匹配并写入追踪: %+v", bareResult)
 	}
 
-	log := rule.NewMatchLog()
-	if eng.Evaluate(nil, rule.NewContext(), log) || !strings.Contains(log.String(), "节点为空") {
-		t.Fatalf("空节点求值应失败并写入日志: %s", log.String())
+	trace := rule.NewTrace()
+	if eng.Evaluate(nil, rule.NewContext(), trace) || !strings.Contains(trace.String(), "节点为空") {
+		t.Fatalf("空节点求值应失败并写入追踪: %s", trace.String())
 	}
-	log.Reset()
+	trace.Reset()
 	node := &rule.Node{Kind: rule.KindOperator, Operator: rule.OpEqual, Left: &rule.Node{Kind: rule.KindCondition, Code: testkit.CodeTag}, Right: &rule.Node{Kind: rule.KindValue, Value: "1"}}
-	if eng.Evaluate(node, nil, log) || !strings.Contains(log.String(), "匹配上下文为空") {
-		t.Fatalf("空上下文求值应失败并写入日志: %s", log.String())
+	if eng.Evaluate(node, nil, trace) || !strings.Contains(trace.String(), "匹配上下文为空") {
+		t.Fatalf("空上下文求值应失败并写入追踪: %s", trace.String())
 	}
 }
 

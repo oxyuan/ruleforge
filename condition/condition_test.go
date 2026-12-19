@@ -64,44 +64,44 @@ func TestScopeAndSourceCollections(t *testing.T) {
 }
 
 func TestComparatorsUnsupportedCases(t *testing.T) {
-	log := rule.NewMatchLog()
-	if (condition.CodeSetComparator{}).Compare([]int{1}, rule.OpAnd, "1", "标签", log) {
+	trace := rule.NewTrace()
+	if (condition.CodeSetComparator{}).Compare([]int{1}, rule.OpAnd, "1", "标签", trace) {
 		t.Fatal("集合比较器不支持逻辑操作符")
 	}
-	if !strings.Contains(log.String(), "不支持的操作") {
-		t.Fatalf("不支持操作应写入日志: %s", log.String())
+	if !strings.Contains(trace.String(), "不支持的操作") {
+		t.Fatalf("不支持操作应写入追踪: %s", trace.String())
 	}
 
-	log.Reset()
-	if (condition.DateComparator{}).Compare([]time.Time{mustTime("2023-01-01")}, rule.OpEqual, "bad-date", "发生时间", log) {
+	trace.Reset()
+	if (condition.DateComparator{}).Compare([]time.Time{mustTime("2023-01-01")}, rule.OpEqual, "bad-date", "发生时间", trace) {
 		t.Fatal("日期比较器解析失败时应不匹配")
 	}
-	if !strings.Contains(log.String(), "日期解析失败") {
-		t.Fatalf("日期解析失败应写入日志: %s", log.String())
+	if !strings.Contains(trace.String(), "日期解析失败") {
+		t.Fatalf("日期解析失败应写入追踪: %s", trace.String())
 	}
 
-	log.Reset()
-	if condition.CompareDates(mustTime("2023-01-01"), mustTime("2023-01-02"), rule.OpEqual, "2023-01-02", "发生时间", log) {
+	trace.Reset()
+	if condition.CompareDates(mustTime("2023-01-01"), mustTime("2023-01-02"), rule.OpEqual, "2023-01-02", "发生时间", trace) {
 		t.Fatal("日期比较不支持等于操作")
 	}
-	if !strings.Contains(log.String(), "不支持的日期比较操作") {
-		t.Fatalf("不支持日期比较操作应写入日志: %s", log.String())
+	if !strings.Contains(trace.String(), "不支持的日期比较操作") {
+		t.Fatalf("不支持日期比较操作应写入追踪: %s", trace.String())
 	}
 
-	log.Reset()
-	if condition.CompareDates(time.Time{}, mustTime("2023-01-02"), rule.OpLessThan, "2023-01-02", "发生时间", log) {
+	trace.Reset()
+	if condition.CompareDates(time.Time{}, mustTime("2023-01-02"), rule.OpLessThan, "2023-01-02", "发生时间", trace) {
 		t.Fatal("实际日期为空时应不匹配")
 	}
-	if !strings.Contains(log.String(), "实际日期为空") {
-		t.Fatalf("实际日期为空应写入日志: %s", log.String())
+	if !strings.Contains(trace.String(), "实际日期为空") {
+		t.Fatalf("实际日期为空应写入追踪: %s", trace.String())
 	}
 
-	log.Reset()
-	if (condition.DateComparator{}).Compare(nil, rule.OpLessThan, "2023-01-02", "发生时间", log) {
+	trace.Reset()
+	if (condition.DateComparator{}).Compare(nil, rule.OpLessThan, "2023-01-02", "发生时间", trace) {
 		t.Fatal("实际值为空时应不匹配")
 	}
-	if !strings.Contains(log.String(), "实际日期为空") {
-		t.Fatalf("实际值为空应写入日志: %s", log.String())
+	if !strings.Contains(trace.String(), "实际日期为空") {
+		t.Fatalf("实际值为空应写入追踪: %s", trace.String())
 	}
 }
 
@@ -131,11 +131,11 @@ func TestBaseConditionDomainAndPanics(t *testing.T) {
 		t.Fatalf("值域应只构建一次并保持同一实例: %d %v %v", len(events), first, second)
 	}
 
-	log := rule.NewMatchLog()
-	if !cond.Match(rule.OpEqual, "1", rule.NewContext().Set("levels", []int{1}), log) {
-		t.Fatalf("基础条件匹配失败: %s", log.String())
+	trace := rule.NewTrace()
+	if !cond.Match(rule.OpEqual, "1", rule.NewContext().Set("levels", []int{1}), trace) {
+		t.Fatalf("基础条件匹配失败: %s", trace.String())
 	}
-	if cond.Match(rule.OpEqual, "1", nil, log) {
+	if cond.Match(rule.OpEqual, "1", nil, trace) {
 		t.Fatal("nil 上下文应按空实际值处理")
 	}
 

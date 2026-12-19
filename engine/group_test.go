@@ -25,7 +25,7 @@ func TestGroupsToTokensAndMatch(t *testing.T) {
 		t.Fatalf("单组单条件应通过校验: %v", err)
 	}
 	if result := eng.Match(singleTokens, rule.NewContext().Set("tags", []int{1})); !result.Matched {
-		t.Fatalf("单组单条件应匹配: %s", result.Log)
+		t.Fatalf("单组单条件应匹配: %s", result.Trace)
 	}
 
 	multiClause := []engine.Group{{
@@ -82,11 +82,11 @@ func TestGroupsToTokensAndMatch(t *testing.T) {
 
 	hitSecond := rule.NewContext().Set("tags", []int{8}).Set("statuses", []int{2})
 	if result := eng.Match(groupTokens, hitSecond); !result.Matched {
-		t.Fatalf("命中第二组时规则应匹配: %s", result.Log)
+		t.Fatalf("命中第二组时规则应匹配: %s", result.Trace)
 	}
 	crossGroup := rule.NewContext().Set("tags", []int{1}).Set("statuses", []int{2})
 	if result := eng.Match(groupTokens, crossGroup); result.Matched {
-		t.Fatalf("跨组条件不应组合匹配: %s", result.Log)
+		t.Fatalf("跨组条件不应组合匹配: %s", result.Trace)
 	}
 
 	if empty := engine.TokensFromGroups(nil); empty == nil || len(empty) != 0 {

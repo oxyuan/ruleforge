@@ -32,7 +32,7 @@ func (c fixtureCondition) Domain() condition.Domain   { return c.domain }
 func (c fixtureCondition) RequiredSources() []condition.Source {
 	return c.sources
 }
-func (c fixtureCondition) Match(rule.Operator, string, *rule.Context, *rule.MatchLog) bool {
+func (c fixtureCondition) Match(rule.Operator, string, *rule.Context, *rule.Trace) bool {
 	return false
 }
 

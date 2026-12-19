@@ -224,23 +224,23 @@ func TestTokenParsing(t *testing.T) {
 	}
 }
 
-func TestMatchLogFormatting(t *testing.T) {
-	log := rule.NewMatchLog()
-	log.Append("a")
-	log.Indent()
-	log.AppendResult(false, "b")
-	log.Dedent()
-	log.AppendResult(true, "c=%d", 7)
+func TestTraceFormatting(t *testing.T) {
+	trace := rule.NewTrace()
+	trace.Append("a")
+	trace.Indent()
+	trace.AppendResult(false, "b")
+	trace.Dedent()
+	trace.AppendResult(true, "c=%d", 7)
 	want := "a\n    b ✗\nc=7 ✓\n"
-	if log.String() != want {
-		t.Fatalf("日志格式不正确: got %q want %q", log.String(), want)
+	if trace.String() != want {
+		t.Fatalf("追踪格式不正确: got %q want %q", trace.String(), want)
 	}
-	log.Append("")
-	if log.String() != want+"\n" {
-		t.Fatalf("空日志行应只输出换行: %q", log.String())
+	trace.Append("")
+	if trace.String() != want+"\n" {
+		t.Fatalf("空追踪行应只输出换行: %q", trace.String())
 	}
-	log.Reset()
-	if log.String() != "" {
-		t.Fatal("Reset 应清空日志")
+	trace.Reset()
+	if trace.String() != "" {
+		t.Fatal("Reset 应清空追踪")
 	}
 }

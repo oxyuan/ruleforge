@@ -14,14 +14,14 @@ func TestEvaluateInvalidNodes(t *testing.T) {
 	context := rule.NewContext().Set("tags", []int{1})
 
 	tests := []struct {
-		name    string
-		node    *rule.Node
-		wantLog string
+		name      string
+		node      *rule.Node
+		wantTrace string
 	}{
 		{
-			name:    "比较节点缺少条件或值子树",
-			node:    &rule.Node{Kind: rule.KindOperator, Operator: rule.OpEqual},
-			wantLog: "比较节点缺少条件或值子树",
+			name:      "比较节点缺少条件或值子树",
+			node:      &rule.Node{Kind: rule.KindOperator, Operator: rule.OpEqual},
+			wantTrace: "比较节点缺少条件或值子树",
 		},
 		{
 			name: "比较节点子树类型非法",
@@ -31,7 +31,7 @@ func TestEvaluateInvalidNodes(t *testing.T) {
 				Left:     &rule.Node{Kind: rule.KindValue, Value: "1"},
 				Right:    &rule.Node{Kind: rule.KindValue, Value: "1"},
 			},
-			wantLog: "比较节点子树类型非法",
+			wantTrace: "比较节点子树类型非法",
 		},
 		{
 			name: "比较节点引用未注册条件",
@@ -41,7 +41,7 @@ func TestEvaluateInvalidNodes(t *testing.T) {
 				Left:     &rule.Node{Kind: rule.KindCondition, Code: 999},
 				Right:    &rule.Node{Kind: rule.KindValue, Value: "1"},
 			},
-			wantLog: "条件码未注册",
+			wantTrace: "条件码未注册",
 		},
 		{
 			name: "比较节点操作符无效",
@@ -51,23 +51,23 @@ func TestEvaluateInvalidNodes(t *testing.T) {
 				Left:     &rule.Node{Kind: rule.KindCondition, Code: testkit.CodeTag},
 				Right:    &rule.Node{Kind: rule.KindValue, Value: "1"},
 			},
-			wantLog: "不支持的操作",
+			wantTrace: "不支持的操作",
 		},
 		{
-			name:    "非操作符节点",
-			node:    &rule.Node{Kind: rule.KindValue, Value: "1"},
-			wantLog: "非操作符节点",
+			name:      "非操作符节点",
+			node:      &rule.Node{Kind: rule.KindValue, Value: "1"},
+			wantTrace: "非操作符节点",
 		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			log := rule.NewMatchLog()
-			if eng.Evaluate(test.node, context, log) {
+			trace := rule.NewTrace()
+			if eng.Evaluate(test.node, context, trace) {
 				t.Fatal("非法节点求值应返回 false")
 			}
-			if !strings.Contains(log.String(), test.wantLog) {
-				t.Fatalf("日志应包含 %q: %s", test.wantLog, log.String())
+			if !strings.Contains(trace.String(), test.wantTrace) {
+				t.Fatalf("追踪应包含 %q: %s", test.wantTrace, trace.String())
 			}
 		})
 	}
@@ -97,8 +97,8 @@ func TestCompileErrorsAndEmptyTree(t *testing.T) {
 		t.Fatalf("无法建树时应报错: %v", err)
 	}
 	result := eng.Match([]rule.Token{rule.NewValueToken("1")}, rule.NewContext())
-	if result.Matched || !strings.Contains(result.Log, "表达式树构建失败") {
-		t.Fatalf("无法建树时应返回表达式树构建失败日志: %+v", result)
+	if result.Matched || !strings.Contains(result.Trace, "表达式树构建失败") {
+		t.Fatalf("无法建树时应返回表达式树构建失败追踪: %+v", result)
 	}
 }
 

@@ -75,7 +75,7 @@ type Descriptor interface {
 
 type Condition interface {
 	Descriptor
-	Match(op rule.Operator, rawValue string, ctx *rule.Context, log *rule.MatchLog) bool
+	Match(op rule.Operator, rawValue string, ctx *rule.Context, trace *rule.Trace) bool
 	RequiredSources() []Source
 }
 
@@ -161,10 +161,10 @@ func (c *BaseCondition[T]) typedDomain() *ValueDomain[T] {
 	return c.domain
 }
 
-func (c *BaseCondition[T]) Match(op rule.Operator, rawValue string, ctx *rule.Context, log *rule.MatchLog) bool {
+func (c *BaseCondition[T]) Match(op rule.Operator, rawValue string, ctx *rule.Context, trace *rule.Trace) bool {
 	var values []T
 	if ctx != nil {
 		values = c.actual(ctx)
 	}
-	return c.typedDomain().Comparator().Compare(Normalize(values), op, rawValue, c.Label(), log)
+	return c.typedDomain().Comparator().Compare(Normalize(values), op, rawValue, c.Label(), trace)
 }

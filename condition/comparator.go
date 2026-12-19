@@ -13,7 +13,7 @@ import (
 
 type CodeSetComparator struct{}
 
-func (CodeSetComparator) Compare(actual []int, op rule.Operator, rawValue, conditionLabel string, log *rule.MatchLog) bool {
+func (CodeSetComparator) Compare(actual []int, op rule.Operator, rawValue, conditionLabel string, trace *rule.Trace) bool {
 	actualValues := actual
 	if actualValues == nil {
 		actualValues = []int{}
@@ -23,7 +23,7 @@ func (CodeSetComparator) Compare(actual []int, op rule.Operator, rawValue, condi
 	for _, raw := range rawItems {
 		value, err := strconv.Atoi(strings.TrimSpace(raw))
 		if err != nil {
-			log.AppendResult(false, "[%s] 期望值解析失败: raw=%s", conditionLabel, rawValue)
+			trace.AppendResult(false, "[%s] 期望值解析失败: raw=%s", conditionLabel, rawValue)
 			return false
 		}
 		expectedValues = append(expectedValues, value)
@@ -35,7 +35,7 @@ func (CodeSetComparator) Compare(actual []int, op rule.Operator, rawValue, condi
 	switch op {
 	case rule.OpEqual:
 		if actualEmpty || len(actualValues) != len(expectedValues) {
-			log.AppendResult(false, "[%s] %s [%s]: 实际=%s, 期望=%s (实际值为空或数量不匹配)",
+			trace.AppendResult(false, "[%s] %s [%s]: 实际=%s, 期望=%s (实际值为空或数量不匹配)",
 				conditionLabel, operatorName, rawValue, formatIntSlice(actualValues), formatIntSlice(expectedValues))
 			return false
 		}
@@ -44,78 +44,78 @@ func (CodeSetComparator) Compare(actual []int, op rule.Operator, rawValue, condi
 		if result {
 			reason = "集合完全相等"
 		}
-		log.AppendResult(result, "[%s] %s [%s]: 实际=%s, 期望=%s (%s)",
+		trace.AppendResult(result, "[%s] %s [%s]: 实际=%s, 期望=%s (%s)",
 			conditionLabel, operatorName, rawValue, formatIntSlice(actualValues), formatIntSlice(expectedValues), reason)
 		return result
 
 	case rule.OpNotEqual:
 		if actualEmpty {
-			log.AppendResult(true, "[%s] %s [%s]: 实际=%s, 期望=%s (实际值为空)",
+			trace.AppendResult(true, "[%s] %s [%s]: 实际=%s, 期望=%s (实际值为空)",
 				conditionLabel, operatorName, rawValue, formatIntSlice(actualValues), formatIntSlice(expectedValues))
 			return true
 		}
 		for _, value := range actualValues {
 			if slices.Contains(expectedValues, value) {
-				log.AppendResult(false, "[%s] %s [%s]: 实际=%s, 期望=%s (存在交集: %d)",
+				trace.AppendResult(false, "[%s] %s [%s]: 实际=%s, 期望=%s (存在交集: %d)",
 					conditionLabel, operatorName, rawValue, formatIntSlice(actualValues), formatIntSlice(expectedValues), value)
 				return false
 			}
 		}
-		log.AppendResult(true, "[%s] %s [%s]: 实际=%s, 期望=%s",
+		trace.AppendResult(true, "[%s] %s [%s]: 实际=%s, 期望=%s",
 			conditionLabel, operatorName, rawValue, formatIntSlice(actualValues), formatIntSlice(expectedValues))
 		return true
 
 	case rule.OpIn:
 		if actualEmpty {
-			log.AppendResult(false, "[%s] %s [%s]: 实际=%s, 期望=%s (实际值为空)",
+			trace.AppendResult(false, "[%s] %s [%s]: 实际=%s, 期望=%s (实际值为空)",
 				conditionLabel, operatorName, rawValue, formatIntSlice(actualValues), formatIntSlice(expectedValues))
 			return false
 		}
 		result := slices.ContainsFunc(actualValues, func(value int) bool {
 			return slices.Contains(expectedValues, value)
 		})
-		log.AppendResult(result, "[%s] %s [%s]: 实际=%s, 期望=%s",
+		trace.AppendResult(result, "[%s] %s [%s]: 实际=%s, 期望=%s",
 			conditionLabel, operatorName, rawValue, formatIntSlice(actualValues), formatIntSlice(expectedValues))
 		return result
 
 	case rule.OpNotIn:
 		if actualEmpty {
-			log.AppendResult(true, "[%s] %s [%s]: 实际=%s, 期望=%s (实际值为空)",
+			trace.AppendResult(true, "[%s] %s [%s]: 实际=%s, 期望=%s (实际值为空)",
 				conditionLabel, operatorName, rawValue, formatIntSlice(actualValues), formatIntSlice(expectedValues))
 			return true
 		}
 		for _, expectedValue := range expectedValues {
 			if slices.Contains(actualValues, expectedValue) {
-				log.AppendResult(false, "[%s] %s [%s]: 实际=%s, 期望=%s (存在交集: %d)",
+				trace.AppendResult(false, "[%s] %s [%s]: 实际=%s, 期望=%s (存在交集: %d)",
 					conditionLabel, operatorName, rawValue, formatIntSlice(actualValues), formatIntSlice(expectedValues), expectedValue)
 				return false
 			}
 		}
-		log.AppendResult(true, "[%s] %s [%s]: 实际=%s, 期望=%s",
+		trace.AppendResult(true, "[%s] %s [%s]: 实际=%s, 期望=%s",
 			conditionLabel, operatorName, rawValue, formatIntSlice(actualValues), formatIntSlice(expectedValues))
 		return true
 
 	case rule.OpGreaterThan, rule.OpGreaterThanOrEqual, rule.OpLessThan, rule.OpLessThanOrEqual:
 		if actualEmpty {
-			log.AppendResult(false, "[%s] %s [%s]: 实际=%s, 期望=%s (实际值为空)",
+			trace.AppendResult(false, "[%s] %s [%s]: 实际=%s, 期望=%s (实际值为空)",
 				conditionLabel, operatorName, rawValue, formatIntSlice(actualValues), formatIntSlice(expectedValues))
 			return false
 		}
 		expectedValue := expectedValues[0]
 		for _, value := range actualValues {
 			if !satisfiesOrdering(value, op, expectedValue) {
-				log.AppendResult(false, "[%s] %s [%s]: 实际=%d, 期望=%d (%s)",
+				trace.AppendResult(false, "[%s] %s [%s]: 实际=%d, 期望=%d (%s)",
 					conditionLabel, operatorName, rawValue, value, expectedValue,
 					orderingFailure(value, op, expectedValue))
 				return false
 			}
 		}
-		log.AppendResult(true, "[%s] %s [%s]: 实际=%s, 期望=%d",
+		trace.AppendResult(true, "[%s] %s [%s]: 实际=%s, 期望=%d",
 			conditionLabel, operatorName, rawValue, formatIntSlice(actualValues), expectedValue)
 		return true
 	}
 
-	log.AppendResult(false, "[%s] 不支持的操作符: code=%d", conditionLabel, op.Code())
+	trace.AppendResult(false, "[%s] 不支持的操作符: code=%d", conditionLabel, op.Code())
 	return false
 }
 
@@ -167,26 +167,26 @@ func formatIntSlice(values []int) string {
 
 type DateComparator struct{}
 
-func (DateComparator) Compare(actual []time.Time, op rule.Operator, rawValue, conditionLabel string, log *rule.MatchLog) bool {
+func (DateComparator) Compare(actual []time.Time, op rule.Operator, rawValue, conditionLabel string, trace *rule.Trace) bool {
 	var actualDate time.Time
 	if len(actual) > 0 {
 		actualDate = actual[0]
 	}
 	if actualDate.IsZero() {
-		log.AppendResult(false, "[%s] %s [%s]: 实际日期为空", conditionLabel, op.Label(), rawValue)
+		trace.AppendResult(false, "[%s] %s [%s]: 实际日期为空", conditionLabel, op.Label(), rawValue)
 		return false
 	}
 	expectedDate, err := ParseDate(rawValue)
 	if err != nil {
-		log.AppendResult(false, "[%s] 日期解析失败: value=%s", conditionLabel, rawValue)
+		trace.AppendResult(false, "[%s] 日期解析失败: value=%s", conditionLabel, rawValue)
 		return false
 	}
-	return CompareDates(actualDate, expectedDate, op, rawValue, conditionLabel, log)
+	return CompareDates(actualDate, expectedDate, op, rawValue, conditionLabel, trace)
 }
 
-func CompareDates(actual, expected time.Time, op rule.Operator, displayValue, conditionLabel string, log *rule.MatchLog) bool {
+func CompareDates(actual, expected time.Time, op rule.Operator, displayValue, conditionLabel string, trace *rule.Trace) bool {
 	if actual.IsZero() {
-		log.AppendResult(false, "[%s] %s [%s]: 实际日期为空", conditionLabel, op.Label(), displayValue)
+		trace.AppendResult(false, "[%s] %s [%s]: 实际日期为空", conditionLabel, op.Label(), displayValue)
 		return false
 	}
 	var result bool
@@ -200,10 +200,10 @@ func CompareDates(actual, expected time.Time, op rule.Operator, displayValue, co
 	case rule.OpLessThanOrEqual:
 		result = !actual.After(expected)
 	default:
-		log.AppendResult(false, "[%s] 不支持的日期比较操作符: code=%d", conditionLabel, op.Code())
+		trace.AppendResult(false, "[%s] 不支持的日期比较操作符: code=%d", conditionLabel, op.Code())
 		return false
 	}
-	log.AppendResult(result, "[%s] %s [%s]: 实际=%s, 期望=%s",
+	trace.AppendResult(result, "[%s] %s [%s]: 实际=%s, 期望=%s",
 		conditionLabel, op.Label(), displayValue, actual.Format("2006-01-02"), expected.Format("2006-01-02"))
 	return result
 }

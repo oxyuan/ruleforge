@@ -45,7 +45,7 @@ func ExampleEngine_Match() {
 
 	fmt.Println(result.Matched)
 	fmt.Println(render.Describe(eng, tokens))
-	fmt.Print(result.Log)
+	fmt.Print(result.Trace)
 	// Output:
 	// true
 	// 等级 = '高级'
