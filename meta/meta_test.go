@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"ruleforge/condition"
-	"ruleforge/internal/testkit"
-	"ruleforge/meta"
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/condition"
+	"github.com/oxyuan/ruleforge/internal/testkit"
+	"github.com/oxyuan/ruleforge/meta"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 func TestConnectors(t *testing.T) {

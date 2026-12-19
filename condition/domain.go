@@ -3,7 +3,7 @@ package condition
 import (
 	"time"
 
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 type Option struct {

@@ -5,8 +5,8 @@ import (
 	"sync"
 	"testing"
 
-	"ruleforge/internal/testkit"
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/internal/testkit"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 func TestConcurrentEngineUsage(t *testing.T) {

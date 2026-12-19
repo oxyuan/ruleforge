@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 type Clause struct {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 type CodeSetComparator struct{}

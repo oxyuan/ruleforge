@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"ruleforge/condition"
-	"ruleforge/engine"
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/condition"
+	"github.com/oxyuan/ruleforge/engine"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 const MaxExpandedBranches = 1024

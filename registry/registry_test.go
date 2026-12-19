@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"ruleforge/condition"
-	"ruleforge/internal/testkit"
-	"ruleforge/registry"
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/condition"
+	"github.com/oxyuan/ruleforge/internal/testkit"
+	"github.com/oxyuan/ruleforge/registry"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 type fixtureCondition struct {

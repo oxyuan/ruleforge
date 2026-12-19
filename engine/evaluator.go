@@ -1,6 +1,6 @@
 package engine
 
-import "ruleforge/rule"
+import "github.com/oxyuan/ruleforge/rule"
 
 func (e *Engine) Evaluate(node *rule.Node, ctx *rule.Context, trace *rule.Trace) bool {
 	if node == nil {

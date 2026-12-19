@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"ruleforge/engine"
-	"ruleforge/internal/testkit"
-	"ruleforge/render"
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/engine"
+	"github.com/oxyuan/ruleforge/internal/testkit"
+	"github.com/oxyuan/ruleforge/render"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 func newTestEngine(t *testing.T) *engine.Engine {

@@ -1,3 +1,3 @@
-module ruleforge
+module github.com/oxyuan/ruleforge
 
-go 1.27.1
+go 1.21

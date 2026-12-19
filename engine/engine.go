@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"sort"
 
-	"ruleforge/condition"
-	"ruleforge/registry"
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/condition"
+	"github.com/oxyuan/ruleforge/registry"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 // EvaluationMode 定义逻辑表达式的求值策略。

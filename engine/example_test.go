@@ -3,11 +3,11 @@ package engine_test
 import (
 	"fmt"
 
-	"ruleforge/condition"
-	"ruleforge/engine"
-	"ruleforge/registry"
-	"ruleforge/render"
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/condition"
+	"github.com/oxyuan/ruleforge/engine"
+	"github.com/oxyuan/ruleforge/registry"
+	"github.com/oxyuan/ruleforge/render"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 func ExampleEngine_Match() {

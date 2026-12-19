@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"ruleforge/condition"
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/condition"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 func TestDomainsAndParsing(t *testing.T) {

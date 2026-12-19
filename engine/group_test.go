@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"ruleforge/engine"
-	"ruleforge/internal/testkit"
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/engine"
+	"github.com/oxyuan/ruleforge/internal/testkit"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 func TestGroupsToTokensAndMatch(t *testing.T) {

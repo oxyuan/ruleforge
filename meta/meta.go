@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strconv"
 
-	"ruleforge/condition"
-	"ruleforge/registry"
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/condition"
+	"github.com/oxyuan/ruleforge/registry"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 type Connector struct {

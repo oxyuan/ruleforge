@@ -118,11 +118,11 @@ Token 的 JSON 结构为 `{"kind":"condition|operator|value","value":"..."}`。�
 
 ```go
 import (
-    "ruleforge/condition"
-    "ruleforge/engine"
-    "ruleforge/registry"
-    "ruleforge/render"
-    "ruleforge/rule"
+    "github.com/oxyuan/ruleforge/condition"
+    "github.com/oxyuan/ruleforge/engine"
+    "github.com/oxyuan/ruleforge/registry"
+    "github.com/oxyuan/ruleforge/render"
+    "github.com/oxyuan/ruleforge/rule"
 )
 
 levelCondition := condition.NewBaseCondition[int](

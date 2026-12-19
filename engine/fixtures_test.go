@@ -3,8 +3,8 @@ package engine_test
 import (
 	"testing"
 
-	"ruleforge/engine"
-	"ruleforge/internal/testkit"
+	"github.com/oxyuan/ruleforge/engine"
+	"github.com/oxyuan/ruleforge/internal/testkit"
 )
 
 func newTestEngine(t *testing.T) *engine.Engine {

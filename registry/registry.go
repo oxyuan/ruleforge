@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"ruleforge/condition"
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/condition"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 // CodeLimit 是条件码上限，数组寻址避免 Map 开销。

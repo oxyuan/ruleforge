@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"ruleforge/condition"
-	"ruleforge/internal/testkit"
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/condition"
+	"github.com/oxyuan/ruleforge/internal/testkit"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 func TestScopeValidationAndCompilation(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"sort"
 	"sync"
 
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 type Source string

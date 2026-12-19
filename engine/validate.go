@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"ruleforge/condition"
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/condition"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 func (e *Engine) Validate(tokens []rule.Token) error {

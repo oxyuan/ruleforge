@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"ruleforge/rule"
+	"github.com/oxyuan/ruleforge/rule"
 )
 
 func TestOperatorMetadataAndCategories(t *testing.T) {
