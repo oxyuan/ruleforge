@@ -9,19 +9,46 @@ import (
 	"ruleforge/rule"
 )
 
-type Engine struct {
-	registry *registry.Registry
+// EvaluationMode 定义逻辑表达式的求值策略。
+type EvaluationMode int
+
+const (
+	// FullEvaluation 求值逻辑节点两侧子树，保留完整过程日志。
+	FullEvaluation EvaluationMode = iota
+	// ShortCircuitEvaluation 按逻辑语义短路求值，跳过可确定的右侧子树。
+	ShortCircuitEvaluation
+)
+
+// Option 配置 Engine 构造参数。
+type Option func(*Engine)
+
+// WithEvaluationMode 设置逻辑表达式求值策略，默认 FullEvaluation。
+func WithEvaluationMode(mode EvaluationMode) Option {
+	return func(engine *Engine) {
+		engine.evaluationMode = mode
+	}
 }
 
-func New(reg *registry.Registry) (*Engine, error) {
+type Engine struct {
+	registry       *registry.Registry
+	evaluationMode EvaluationMode
+}
+
+func New(reg *registry.Registry, options ...Option) (*Engine, error) {
 	if reg == nil {
 		return nil, fmt.Errorf("注册表不能为空")
 	}
-	return &Engine{registry: reg}, nil
+	eng := &Engine{registry: reg, evaluationMode: FullEvaluation}
+	for _, option := range options {
+		if option != nil {
+			option(eng)
+		}
+	}
+	return eng, nil
 }
 
-func MustNew(reg *registry.Registry) *Engine {
-	eng, err := New(reg)
+func MustNew(reg *registry.Registry, options ...Option) *Engine {
+	eng, err := New(reg, options...)
 	if err != nil {
 		panic(err)
 	}
@@ -30,6 +57,10 @@ func MustNew(reg *registry.Registry) *Engine {
 
 func (e *Engine) Registry() *registry.Registry {
 	return e.registry
+}
+
+func (e *Engine) EvaluationMode() EvaluationMode {
+	return e.evaluationMode
 }
 
 type Result struct {

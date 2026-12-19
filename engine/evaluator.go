@@ -13,29 +13,49 @@ func (e *Engine) Evaluate(node *rule.Node, ctx *rule.Context, log *rule.MatchLog
 	}
 	if node.Kind == rule.KindOperator {
 		switch node.Operator {
-		case rule.OpAnd:
-			log.Append("AND {")
-			log.Indent()
-			leftMatch := e.Evaluate(node.Left, ctx, log)
-			rightMatch := e.Evaluate(node.Right, ctx, log)
-			log.Dedent()
-			result := leftMatch && rightMatch
-			log.AppendResult(result, "}")
-			return result
-		case rule.OpOr:
-			log.Append("OR {")
-			log.Indent()
-			leftMatch := e.Evaluate(node.Left, ctx, log)
-			rightMatch := e.Evaluate(node.Right, ctx, log)
-			log.Dedent()
-			result := leftMatch || rightMatch
-			log.AppendResult(result, "}")
-			return result
+		case rule.OpAnd, rule.OpOr:
+			return e.evaluateLogical(node, ctx, log)
 		}
 		return e.evaluateComparison(node, ctx, log)
 	}
 	log.AppendResult(false, "非操作符节点无法参与比较: kind=%s", node.Kind)
 	return false
+}
+
+func (e *Engine) evaluateLogical(node *rule.Node, ctx *rule.Context, log *rule.MatchLog) bool {
+	isAnd := node.Operator == rule.OpAnd
+	if isAnd {
+		log.Append("AND {")
+	} else {
+		log.Append("OR {")
+	}
+	log.Indent()
+
+	leftMatch := e.Evaluate(node.Left, ctx, log)
+	rightMatch := false
+	if e.shortCircuits(isAnd, leftMatch) {
+		log.Append("右侧分支短路跳过")
+	} else {
+		rightMatch = e.Evaluate(node.Right, ctx, log)
+	}
+
+	log.Dedent()
+	result := leftMatch && rightMatch
+	if !isAnd {
+		result = leftMatch || rightMatch
+	}
+	log.AppendResult(result, "}")
+	return result
+}
+
+func (e *Engine) shortCircuits(isAnd bool, leftMatch bool) bool {
+	if e.evaluationMode != ShortCircuitEvaluation {
+		return false
+	}
+	if isAnd {
+		return !leftMatch
+	}
+	return leftMatch
 }
 
 func (e *Engine) evaluateComparison(node *rule.Node, ctx *rule.Context, log *rule.MatchLog) bool {

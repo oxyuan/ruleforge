@@ -63,7 +63,7 @@ func TestMatchSimpleComplexAndLogging(t *testing.T) {
 	}
 }
 
-func TestMatchDoesNotShortCircuit(t *testing.T) {
+func TestFullEvaluationDoesNotShortCircuit(t *testing.T) {
 	eng := newTestEngine(t)
 
 	orTokens := testkit.JoinTokens(rule.OpOr,

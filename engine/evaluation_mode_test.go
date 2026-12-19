@@ -1,0 +1,125 @@
+package engine_test
+
+import (
+	"strings"
+	"testing"
+
+	"ruleforge/engine"
+	"ruleforge/internal/testkit"
+	"ruleforge/rule"
+)
+
+func newShortCircuitEngine(t *testing.T) *engine.Engine {
+	t.Helper()
+	eng, err := engine.New(testkit.Registry(), engine.WithEvaluationMode(engine.ShortCircuitEvaluation))
+	if err != nil {
+		t.Fatalf("构造短路引擎失败: %v", err)
+	}
+	return eng
+}
+
+func TestEvaluationModeDefaultsToFull(t *testing.T) {
+	eng := newTestEngine(t)
+	if eng.EvaluationMode() != engine.FullEvaluation {
+		t.Fatalf("默认求值策略应为全量求值: %v", eng.EvaluationMode())
+	}
+	mustEng := engine.MustNew(testkit.Registry(), engine.WithEvaluationMode(engine.ShortCircuitEvaluation))
+	if mustEng.EvaluationMode() != engine.ShortCircuitEvaluation {
+		t.Fatalf("MustNew 应应用求值策略选项: %v", mustEng.EvaluationMode())
+	}
+}
+
+func TestShortCircuitEvaluationSkipsRedundantRightBranch(t *testing.T) {
+	eng := newShortCircuitEngine(t)
+	if eng.EvaluationMode() != engine.ShortCircuitEvaluation {
+		t.Fatalf("求值策略配置未生效: %v", eng.EvaluationMode())
+	}
+
+	orTokens := testkit.JoinTokens(rule.OpOr,
+		testkit.ComparisonTokens(testkit.CodeStatus, rule.OpEqual, "2"),
+		testkit.ComparisonTokens(testkit.CodeTag, rule.OpEqual, "8"),
+	)
+	orResult := eng.Match(orTokens, rule.NewContext().Set("statuses", []int{2}).Set("tags", []int{}))
+	if !orResult.Matched {
+		t.Fatalf("左分支为真时 OR 应匹配: %s", orResult.Log)
+	}
+	wantOrLog := "OR {\n" +
+		"    [状态] 等于 [2]: 实际=[2], 期望=[2] (集合完全相等) ✓\n" +
+		"    右侧分支短路跳过\n" +
+		"} ✓\n"
+	if orResult.Log != wantOrLog {
+		t.Fatalf("短路 OR 日志不符合预期:\ngot:\n%s\nwant:\n%s", orResult.Log, wantOrLog)
+	}
+
+	andTokens := testkit.JoinTokens(rule.OpAnd,
+		testkit.ComparisonTokens(testkit.CodeTag, rule.OpEqual, "1"),
+		testkit.ComparisonTokens(testkit.CodeStatus, rule.OpEqual, "2"),
+	)
+	andResult := eng.Match(andTokens, rule.NewContext().Set("tags", []int{}).Set("statuses", []int{2}))
+	if andResult.Matched {
+		t.Fatalf("左分支为假时 AND 不应匹配: %s", andResult.Log)
+	}
+	wantAndLog := "AND {\n" +
+		"    [标签] 等于 [1]: 实际=[], 期望=[1] (实际值为空或数量不匹配) ✗\n" +
+		"    右侧分支短路跳过\n" +
+		"} ✗\n"
+	if andResult.Log != wantAndLog {
+		t.Fatalf("短路 AND 日志不符合预期:\ngot:\n%s\nwant:\n%s", andResult.Log, wantAndLog)
+	}
+}
+
+func TestShortCircuitEvaluationEvaluatesNecessaryRightBranch(t *testing.T) {
+	eng := newShortCircuitEngine(t)
+
+	orTokens := testkit.JoinTokens(rule.OpOr,
+		testkit.ComparisonTokens(testkit.CodeStatus, rule.OpEqual, "2"),
+		testkit.ComparisonTokens(testkit.CodeTag, rule.OpEqual, "8"),
+	)
+	orResult := eng.Match(orTokens, rule.NewContext().Set("statuses", []int{}).Set("tags", []int{8}))
+	if !orResult.Matched {
+		t.Fatalf("左分支为假时 OR 应继续求值右分支: %s", orResult.Log)
+	}
+	if !strings.Contains(orResult.Log, "[标签]") || strings.Contains(orResult.Log, "短路跳过") {
+		t.Fatalf("OR 右分支应被执行: %s", orResult.Log)
+	}
+
+	andTokens := testkit.JoinTokens(rule.OpAnd,
+		testkit.ComparisonTokens(testkit.CodeTag, rule.OpEqual, "1"),
+		testkit.ComparisonTokens(testkit.CodeStatus, rule.OpEqual, "2"),
+	)
+	andResult := eng.Match(andTokens, rule.NewContext().Set("tags", []int{1}).Set("statuses", []int{2}))
+	if !andResult.Matched {
+		t.Fatalf("左分支为真时 AND 应继续求值右分支: %s", andResult.Log)
+	}
+	if !strings.Contains(andResult.Log, "[状态]") || strings.Contains(andResult.Log, "短路跳过") {
+		t.Fatalf("AND 右分支应被执行: %s", andResult.Log)
+	}
+}
+
+func TestShortCircuitEvaluationAppliesToNestedNodes(t *testing.T) {
+	eng := newShortCircuitEngine(t)
+
+	innerAnd := testkit.JoinTokens(rule.OpAnd,
+		testkit.ComparisonTokens(testkit.CodeTag, rule.OpEqual, "1"),
+		testkit.ComparisonTokens(testkit.CodeStatus, rule.OpEqual, "2"),
+	)
+	tokens := testkit.JoinTokens(rule.OpOr,
+		innerAnd,
+		testkit.ComparisonTokens(testkit.CodePriority, rule.OpEqual, "8"),
+	)
+	context := rule.NewContext().
+		Set("tags", []int{}).
+		Set("statuses", []int{}).
+		Set("priorities", []int{8})
+
+	result := eng.Match(tokens, context)
+	if !result.Matched {
+		t.Fatalf("嵌套短路求值结果不正确: %s", result.Log)
+	}
+	if strings.Contains(result.Log, "[状态]") {
+		t.Fatalf("内层 AND 短路后不应求值状态分支: %s", result.Log)
+	}
+	if !strings.Contains(result.Log, "[优先级]") {
+		t.Fatalf("外层 OR 应继续求值右分支: %s", result.Log)
+	}
+}
