@@ -4,6 +4,7 @@ RuleForge 是一个 Go 实现的通用规则引擎内核，提供结构化规则
 
 ## 能力
 
+- 统一接入入口：根包提供 `Runtime`、`Compiled` 与函数式选项，封装条件注册、规则编译、匹配、数据源汇总、渲染与配置页元数据；条件侧提供 `NewEnumCondition`、`NewCodeCondition`、`NewDateCondition` 常用构造器。
 - Token 列表校验：完整语法解析、括号匹配、条件与比较操作符邻接关系、条件声明的操作符白名单、枚举值域、整数与日期格式、单值操作符限制；校验错误通过 `ValidationError` 携带 Token 下标。
 - 表达式树编译：校验与建树共用同一递归下降解析器，支持树到 Token 的往返序列化并移除多余括号。
 - 条件求值：条件以注册表声明，比较策略由值域决定；`AND`/`OR` 支持全量求值与短路求值两种策略；求值追踪可通过 `WithTrace(false)` 关闭，开启时以文本树与结构化节点树两种形式输出。
@@ -11,7 +12,7 @@ RuleForge 是一个 Go 实现的通用规则引擎内核，提供结构化规则
 - 数据源声明：条件声明所需 `Source`，调用方按条件码或规则文档汇总后自行预取数据；汇总前执行完整规则校验，内核不发起任何 I/O。
 - 规则渲染：中文描述、Token 标注、`OR` 分支展开、图形化树输出；非法规则与超出上限的展开直接返回错误。
 - 配置页元数据：输出连接符列表与条件配置链（操作符选项、输入组件、枚举选项、单位描述），未注册条件码返回错误。
-- 结构化输入：`Clause`/`Group` 描述“组间 OR、组内 AND”的规则组并转换为 Token。
+- 结构化输入：`Clause`/`Group` 描述“组间 OR、组内 AND”的规则组并转换为 Token；`GroupsFromTokens` 将已有规则按 DNF 转换为规则组，配置页可直接编辑，转换数量上限 1024 并返回 `ErrTooManyGroups`。
 - 规则文档与作用域：`rule.Document` 携带 schema 版本、作用域与 Token 列表；引擎提供按作用域校验、编译与匹配的入口。
 - 启动期校验：条件码范围与唯一性、名称/组件/操作符/作用域/值域非空、操作符合法性与值域比较器支持能力、数据源声明、枚举选项完整性、声明条件码完备性检查。
 
@@ -35,8 +36,9 @@ RuleForge 是一个 Go 实现的通用规则引擎内核，提供结构化规则
 ```text
 ruleforge/
 ├── doc.go                     模块根包说明
+├── runtime.go                 Runtime、Compiled、Option、类型别名与统一接入方法
 ├── rule/                      规则协议与数据模型
-│   ├── token.go               TokenKind、Token、Operator、Component、操作符集合函数、Token 解析方法
+│   ├── token.go               TokenKind、Token、Operator、Component、操作符集合函数、Token 构造与解析方法
 │   ├── document.go            Document、SchemaVersion、版本校验
 │   ├── context.go             Context 事实容器与批量构造、克隆、键枚举
 │   ├── trace.go               Trace 树形求值追踪、TraceEntry 结构化输出与 JSON 序列化
@@ -66,9 +68,11 @@ ruleforge/
 
 ```text
 rule ← condition ← registry ← engine ← render
+                    ↑            ↑
+                    └── meta     └── ruleforge（根包 Runtime）
 ```
 
-`rule` 不依赖其他子包；`condition` 依赖 `rule`；`registry` 依赖 `condition`；`engine` 依赖 `rule`、`condition`、`registry`；`render` 依赖 `engine`、`condition`、`rule`；`meta` 与 `registry` 同层，依赖 `rule`、`condition`、`registry`。`internal/testkit` 仅被各包测试导入。
+`rule` 不依赖其他子包；`condition` 依赖 `rule`；`registry` 依赖 `condition`；`engine` 依赖 `rule`、`condition`、`registry`；`render` 依赖 `engine`、`condition`、`rule`；`meta` 与 `registry` 同层，依赖 `rule`、`condition`、`registry`；根包 `ruleforge` 聚合以上子包提供统一接入入口。`internal/testkit` 仅被各包测试导入。
 
 ## Token 协议
 
@@ -121,6 +125,50 @@ Token 的 JSON 结构为 `{"kind":"condition|operator|value","value":"..."}`。�
 - 规则文档版本错误可通过 `errors.Is(err, rule.ErrUnsupportedVersion)` 判断。
 - OR 分支展开超限可通过 `errors.Is(err, render.ErrTooManyBranches)` 判断。
 - `Result.Err` 区分规则/上下文错误与正常未命中；`Match`、`MatchNode`、`MatchDocument` 失败时返回错误描述。
+
+## 最简接入
+
+```go
+import (
+    "github.com/oxyuan/ruleforge"
+    "github.com/oxyuan/ruleforge/condition"
+    "github.com/oxyuan/ruleforge/rule"
+)
+
+level := condition.NewEnumCondition(
+    ruleforge.Definition{
+        Code:      1,
+        Label:     "等级",
+        Component: rule.ComponentSelect,
+        Operators: rule.MembershipOperators(),
+        Scopes:    condition.NewScopeSet("order"),
+    },
+    []condition.Option{
+        {Value: "1", Label: "标准"},
+        {Value: "2", Label: "高级"},
+    },
+    "levels",
+)
+
+runtime, err := ruleforge.New(level)
+if err != nil {
+    return err
+}
+// 需要开关时使用 NewWith：
+// runtime, err = ruleforge.NewWith([]ruleforge.Condition{level}, ruleforge.WithShortCircuit(), ruleforge.WithTrace(false))
+
+compiled, err := runtime.Compile(rule.NewComparisonTokens(1, rule.OpEqual, "2"))
+if err != nil {
+    return err
+}
+result := compiled.Match(rule.NewContext().Set("levels", []int{2}))
+// result.Err == nil && result.Matched == true
+// compiled.Describe() == "等级 = '高级'"
+// compiled.Sources() 为该规则声明的数据源列表
+// compiled.Expand() / compiled.Tree() 直接返回渲染结果或错误
+```
+
+`Runtime` 同时提供 `Validate`、`Compile`、`Match`、`RequiredSources`、`Expand`、`Tree`、`GroupsFromTokens`、`Page`、`PageForScope` 等方法；规则文档场景使用 `CompileDocument`、`MatchDocument`、`RequiredSourcesForDocument`。配置页编辑已有规则时可调用 `GroupsFromTokens` 转为 `Clause`/`Group` 结构。
 
 ## 快速开始
 
@@ -177,43 +225,44 @@ description := render.Describe(eng, tokens) // "等级 = '高级'"
 ## 接入流程
 
 ```go
-// 1. 启动期注册条件并校验定义完整性与操作符能力匹配
-reg, err := registry.New(conditions...)
-if err != nil {
-    return err
-}
-eng, err := engine.New(reg, engine.WithEvaluationMode(engine.ShortCircuitEvaluation))
+// 1. 启动期注册条件并应用开关
+runtime, err := ruleforge.NewWith(conditions,
+    ruleforge.WithShortCircuit(), // 默认 FullEvaluation
+    ruleforge.WithTrace(false),   // 默认开启求值追踪
+)
 if err != nil {
     return err
 }
 
-// 2. 解析持久化的规则文档，按作用域校验并编译后缓存表达式树
+// 2. 解析持久化的规则文档，按作用域校验并编译后缓存 Compiled
 var doc rule.Document
 if err := json.Unmarshal(storedJSON, &doc); err != nil {
     return err
 }
-node, err := eng.CompileDocument(doc)
+compiled, err := runtime.CompileDocument(doc)
 if err != nil {
     return err
 }
 
 // 3. 按文档引用的条件汇总数据源，预取后装配 Context
-sources, err := eng.RequiredSourcesForDocument(doc)
+sources, err := runtime.RequiredSourcesForDocument(doc)
 if err != nil {
     return err
 }
 context := rule.NewContextWith(loadFacts(sources))
 
-// 4. 使用已编译表达式树匹配
-result := eng.MatchNode(node, context)
+// 4. 使用已编译规则匹配
+result := compiled.Match(context)
 if result.Err != nil {
     return result.Err
 }
 
-// 5. 输出配置页元数据、规则描述与 OR 展开分支
-page, err := meta.BuildPage(reg, reg.CodesInScope("order"))
-expanded, err := render.Expand(eng, doc.Tokens)
-tree, err := render.Tree(eng, doc.Tokens)
+// 5. 配置页元数据、规则描述、OR 展开与规则组反解
+page, err := runtime.PageForScope("order")
+description := compiled.Describe()
+expanded, err := compiled.Expand()
+tree, err := compiled.Tree()
+groups, err := runtime.GroupsFromTokens(doc.Tokens)
 ```
 
 ## 测试
@@ -224,4 +273,4 @@ go test ./engine -run=^$ -fuzz=FuzzValidateAndCompile -fuzztime=10s
 go test ./engine -run=^$ -bench=. -benchmem
 ```
 
-测试全部采用集成方式，使用真实条件实现与注册表覆盖注册表校验、规则校验与错误下标、建树往返、集合与日期比较、特殊语义条件、全量求值与短路求值追踪、追踪开关、结构化追踪 JSON、已编译节点匹配、规则文档与作用域校验、数据源汇总、渲染、元数据、结构化规则组与并发匹配。解析器同时提供模糊测试与序列化幂等性检查。
+测试全部采用集成方式，使用真实条件实现与注册表覆盖根包 Runtime 接入流程、注册表校验、规则校验与错误下标、建树往返、集合与日期比较、特殊语义条件、全量求值与短路求值追踪、追踪开关、结构化追踪 JSON、已编译节点匹配、规则文档与作用域校验、数据源汇总、渲染、元数据、规则组正反向转换与并发匹配。解析器同时提供模糊测试与序列化幂等性检查。
