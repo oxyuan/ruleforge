@@ -3,6 +3,7 @@ package rule_test
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -255,6 +256,29 @@ func TestTraceFormatting(t *testing.T) {
 	plain.Appendf("value=%d", 7)
 	if plain.String() != "value=7\n" {
 		t.Fatalf("Appendf 输出不正确: %q", plain.String())
+	}
+}
+
+func TestDocumentVersionAndCopy(t *testing.T) {
+	original := []rule.Token{rule.NewConditionToken(1), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("2")}
+	doc := rule.NewDocument("order", original)
+	if doc.Version != rule.SchemaVersion || doc.Scope != "order" {
+		t.Fatalf("规则文档基础字段不正确: %+v", doc)
+	}
+	original[0] = rule.NewValueToken("changed")
+	if doc.Tokens[0] != rule.NewConditionToken(1) {
+		t.Fatalf("规则文档应复制 Token 切片: %+v", doc.Tokens)
+	}
+	if err := doc.ValidateVersion(); err != nil {
+		t.Fatalf("当前版本应通过校验: %v", err)
+	}
+	doc.Version = 0
+	if err := doc.ValidateVersion(); err == nil || !strings.Contains(err.Error(), "不支持的规则文档版本") {
+		t.Fatalf("旧版本应校验失败: %v", err)
+	}
+	doc.Version = rule.SchemaVersion + 1
+	if err := doc.ValidateVersion(); err == nil {
+		t.Fatal("未知版本应校验失败")
 	}
 }
 
