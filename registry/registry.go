@@ -1,0 +1,133 @@
+package registry
+
+import (
+	"fmt"
+	"strings"
+
+	"ruleforge/condition"
+)
+
+// CodeLimit 是条件码上限，数组寻址避免 Map 开销。
+const CodeLimit = 128
+
+type Registry struct {
+	byCode  [CodeLimit]condition.Condition
+	ordered []condition.Condition
+}
+
+func New(conditions ...condition.Condition) (*Registry, error) {
+	reg := &Registry{ordered: make([]condition.Condition, 0, len(conditions))}
+	for _, cond := range conditions {
+		if cond == nil {
+			return nil, fmt.Errorf("条件不能为空")
+		}
+		code := cond.Code()
+		if code < 0 || code >= CodeLimit {
+			return nil, fmt.Errorf("条件码超出范围: %d", code)
+		}
+		if reg.byCode[code] != nil {
+			return nil, fmt.Errorf("条件码重复: %d", code)
+		}
+		if err := validateCondition(cond); err != nil {
+			return nil, err
+		}
+		reg.byCode[code] = cond
+		reg.ordered = append(reg.ordered, cond)
+	}
+	return reg, nil
+}
+
+func MustNew(conditions ...condition.Condition) *Registry {
+	reg, err := New(conditions...)
+	if err != nil {
+		panic(err)
+	}
+	return reg
+}
+
+func validateCondition(cond condition.Condition) error {
+	code := cond.Code()
+	if strings.TrimSpace(cond.Label()) == "" {
+		return fmt.Errorf("条件名称为空 (code=%d)", code)
+	}
+	if cond.Component() == "" {
+		return fmt.Errorf("条件组件为空 (code=%d)", code)
+	}
+	if len(cond.Operators()) == 0 {
+		return fmt.Errorf("条件操作符为空 (code=%d)", code)
+	}
+	if len(cond.Scopes()) == 0 {
+		return fmt.Errorf("条件作用域为空 (code=%d)", code)
+	}
+	if cond.Domain() == nil {
+		return fmt.Errorf("条件值域为空 (code=%d)", code)
+	}
+	return nil
+}
+
+func (r *Registry) Lookup(code int) (condition.Condition, error) {
+	if r == nil {
+		return nil, fmt.Errorf("注册表不能为空")
+	}
+	if code < 0 || code >= CodeLimit || r.byCode[code] == nil {
+		return nil, fmt.Errorf("条件码未注册: %d", code)
+	}
+	return r.byCode[code], nil
+}
+
+func (r *Registry) ValidateCompleteness(declaredCodes []int) error {
+	for _, code := range declaredCodes {
+		if r == nil || code < 0 || code >= CodeLimit || r.byCode[code] == nil {
+			return fmt.Errorf("条件未实现: code=%d", code)
+		}
+	}
+	return nil
+}
+
+func (r *Registry) All() []condition.Condition {
+	if r == nil {
+		return nil
+	}
+	result := make([]condition.Condition, len(r.ordered))
+	copy(result, r.ordered)
+	return result
+}
+
+func (r *Registry) InScope(scope condition.Scope) []condition.Condition {
+	if r == nil {
+		return nil
+	}
+	result := make([]condition.Condition, 0)
+	for _, cond := range r.ordered {
+		if cond.Scopes().Contains(scope) {
+			result = append(result, cond)
+		}
+	}
+	return result
+}
+
+func (r *Registry) CodesInScope(scope condition.Scope) []int {
+	conditions := r.InScope(scope)
+	codes := make([]int, 0, len(conditions))
+	for _, cond := range conditions {
+		codes = append(codes, cond.Code())
+	}
+	return codes
+}
+
+func (r *Registry) RequiredSources(codes []int) (condition.SourceSet, error) {
+	sources := make(condition.SourceSet)
+	for _, code := range codes {
+		cond, err := r.Lookup(code)
+		if err != nil {
+			return nil, err
+		}
+		for _, source := range cond.RequiredSources() {
+			if source == "" {
+				continue
+			}
+			sources[source] = struct{}{}
+		}
+	}
+	return sources, nil
+}

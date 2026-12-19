@@ -1,0 +1,246 @@
+package rule_test
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+	"time"
+
+	"ruleforge/rule"
+)
+
+func TestOperatorMetadataAndCategories(t *testing.T) {
+	tests := []struct {
+		op          rule.Operator
+		symbol      string
+		label       string
+		logical     bool
+		comparison  bool
+		scalar      bool
+		setCompare  bool
+		containment bool
+	}{
+		{rule.OpAnd, "&&", "且", true, false, false, false, false},
+		{rule.OpOr, "||", "或", true, false, false, false, false},
+		{rule.OpLeftParen, "(", "（", false, false, false, false, false},
+		{rule.OpRightParen, ")", "）", false, false, false, false, false},
+		{rule.OpEqual, "=", "等于", false, true, false, true, false},
+		{rule.OpNotEqual, "≠", "不等于", false, true, true, false, false},
+		{rule.OpIn, "in", "包含", false, true, false, true, true},
+		{rule.OpNotIn, "not in", "不包含", false, true, false, true, true},
+		{rule.OpGreaterThan, ">", "大于", false, true, true, false, false},
+		{rule.OpGreaterThanOrEqual, "≥", "大于等于", false, true, true, false, false},
+		{rule.OpLessThan, "<", "小于", false, true, true, false, false},
+		{rule.OpLessThanOrEqual, "≤", "小于等于", false, true, true, false, false},
+	}
+	for _, test := range tests {
+		if test.op.Code() != int(test.op) {
+			t.Fatalf("操作符码与常量不一致: %d", test.op)
+		}
+		if test.op.Symbol() != test.symbol || test.op.Label() != test.label {
+			t.Fatalf("操作符 %d 文案不正确: symbol=%s label=%s", test.op, test.op.Symbol(), test.op.Label())
+		}
+		if test.op.IsLogical() != test.logical || test.op.IsComparison() != test.comparison ||
+			test.op.IsScalarComparison() != test.scalar || test.op.IsSetComparison() != test.setCompare ||
+			test.op.IsContainment() != test.containment || !test.op.IsValid() {
+			t.Fatalf("操作符 %d 分类不正确", test.op)
+		}
+		parsed, ok := rule.ParseOperator(test.op.Code())
+		if !ok || parsed != test.op {
+			t.Fatalf("操作符解析失败: %d", test.op.Code())
+		}
+	}
+
+	if _, ok := rule.ParseOperator(999); ok {
+		t.Fatal("未知操作符码不应解析成功")
+	}
+	var invalid rule.Operator = 999
+	if invalid.IsValid() || invalid.Symbol() != "" || invalid.Label() != "" {
+		t.Fatal("未知操作符元数据应为空")
+	}
+	if !rule.OpLeftParen.IsLeftParen() || !rule.OpRightParen.IsRightParen() || rule.OpAnd.IsLeftParen() {
+		t.Fatal("括号判断不正确")
+	}
+}
+
+func TestTokenKindParsing(t *testing.T) {
+	for _, kind := range []rule.TokenKind{rule.KindCondition, rule.KindOperator, rule.KindValue} {
+		parsed, ok := rule.ParseTokenKind(kind.String())
+		if !ok || parsed != kind {
+			t.Fatalf("元素类型解析失败: %s", kind)
+		}
+	}
+	if _, ok := rule.ParseTokenKind("operation"); ok {
+		t.Fatal("旧命名 operation 不应被识别为合法元素类型")
+	}
+}
+
+func TestTokenJSONContract(t *testing.T) {
+	tokens := []rule.Token{
+		rule.NewConditionToken(1),
+		rule.NewOperatorToken(rule.OpEqual),
+		rule.NewValueToken("1"),
+	}
+	encoded, err := json.Marshal(tokens)
+	if err != nil {
+		t.Fatalf("序列化 Token 失败: %v", err)
+	}
+	want := `[{"kind":"condition","value":"1"},{"kind":"operator","value":"11"},{"kind":"value","value":"1"}]`
+	if string(encoded) != want {
+		t.Fatalf("Token JSON 格式不正确:\ngot:  %s\nwant: %s", encoded, want)
+	}
+	var decoded []rule.Token
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("反序列化 Token 失败: %v", err)
+	}
+	if !reflect.DeepEqual(decoded, tokens) {
+		t.Fatalf("Token JSON 往返不一致: %+v", decoded)
+	}
+}
+
+func TestComponentLabels(t *testing.T) {
+	if rule.ComponentSelect.Label() != "下拉选择器" || rule.ComponentDatePicker.Label() != "日期选择器" ||
+		rule.ComponentInput.Label() != "输入框" || rule.Component("unknown").Label() != "" {
+		t.Fatal("组件标签不正确")
+	}
+}
+
+func TestContextAccessors(t *testing.T) {
+	context := rule.NewContext().
+		Set("int", 5).
+		Set("ints", []int{1, 2}).
+		Set("date", time.Date(2023, 6, 1, 0, 0, 0, 0, time.Local)).
+		Set("dates", []time.Time{time.Date(2023, 6, 1, 0, 0, 0, 0, time.Local)}).
+		Set("bool", true).
+		Set("string", "text").
+		Set("strings", []string{"a", "b"})
+
+	if value, ok := context.Get("int"); !ok || value != 5 {
+		t.Fatalf("Get 读取不正确: %v %v", value, ok)
+	}
+	if _, ok := context.Get("missing"); ok {
+		t.Fatal("不存在的键不应返回 ok")
+	}
+	if number, ok := context.Int("int"); !ok || number != 5 {
+		t.Fatalf("Int 读取不正确: %d %v", number, ok)
+	}
+	if _, ok := context.Int("string"); ok {
+		t.Fatal("类型不匹配时 Int 不应成功")
+	}
+	if _, ok := context.Int("missing"); ok {
+		t.Fatal("缺失键 Int 不应成功")
+	}
+
+	ints := context.Ints("ints")
+	ints[0] = 99
+	if got := context.Ints("ints"); !reflect.DeepEqual(got, []int{1, 2}) {
+		t.Fatalf("Ints 应返回副本: %v", got)
+	}
+	if got := context.Ints("string"); got != nil {
+		t.Fatalf("类型不匹配时 Ints 应返回 nil: %v", got)
+	}
+	if got := context.Ints("missing"); got != nil {
+		t.Fatalf("缺失键 Ints 应返回 nil: %v", got)
+	}
+
+	date, ok := context.Date("date")
+	if !ok || !date.Equal(time.Date(2023, 6, 1, 0, 0, 0, 0, time.Local)) {
+		t.Fatalf("Date 读取不正确: %v %v", date, ok)
+	}
+	if _, ok := context.Date("missing"); ok {
+		t.Fatal("缺失键 Date 不应成功")
+	}
+	dates := context.Dates("dates")
+	dates[0] = time.Time{}
+	if got := context.Dates("dates"); len(got) != 1 || !got[0].Equal(time.Date(2023, 6, 1, 0, 0, 0, 0, time.Local)) {
+		t.Fatalf("Dates 应返回副本: %v", got)
+	}
+	if got := context.Dates("date"); got != nil {
+		t.Fatalf("类型不匹配时 Dates 应返回 nil: %v", got)
+	}
+	if got := context.Dates("missing"); got != nil {
+		t.Fatalf("缺失键 Dates 应返回 nil: %v", got)
+	}
+
+	if !context.Bool("bool") {
+		t.Fatal("Bool 读取不正确")
+	}
+	if context.Bool("missing") || context.Bool("int") {
+		t.Fatal("缺失或类型不匹配时 Bool 应为 false")
+	}
+	if context.String("string") != "text" {
+		t.Fatal("String 读取不正确")
+	}
+	if context.String("missing") != "" || context.String("int") != "" {
+		t.Fatal("缺失或类型不匹配时 String 应为空")
+	}
+	stringsCopy := context.Strings("strings")
+	stringsCopy[0] = "changed"
+	if got := context.Strings("strings"); !reflect.DeepEqual(got, []string{"a", "b"}) {
+		t.Fatalf("Strings 应返回副本: %v", got)
+	}
+	if got := context.Strings("string"); got != nil {
+		t.Fatalf("类型不匹配时 Strings 应返回 nil: %v", got)
+	}
+	if got := context.Strings("missing"); got != nil {
+		t.Fatalf("缺失键 Strings 应返回 nil: %v", got)
+	}
+
+	var nilContext *rule.Context
+	if _, ok := nilContext.Get("int"); ok {
+		t.Fatal("nil Context 读取应返回 false")
+	}
+	var zero rule.Context
+	zero.Set("key", "value")
+	if zero.String("key") != "value" {
+		t.Fatal("零值 Context 应可写入")
+	}
+}
+
+func TestTokenParsing(t *testing.T) {
+	code, ok := rule.NewConditionToken(7).ConditionCode()
+	if !ok || code != 7 {
+		t.Fatalf("条件 Token 解析不正确: %d %v", code, ok)
+	}
+	if _, ok := rule.NewConditionToken(7).Operator(); ok {
+		t.Fatal("条件 Token 不应解析为操作符")
+	}
+	if _, ok := rule.NewValueToken("7").ConditionCode(); ok {
+		t.Fatal("值 Token 不应解析为条件码")
+	}
+
+	op, ok := rule.NewOperatorToken(rule.OpIn).Operator()
+	if !ok || op != rule.OpIn {
+		t.Fatalf("操作符 Token 解析不正确: %v %v", op, ok)
+	}
+	if _, ok := rule.NewOperatorToken(rule.OpIn).ConditionCode(); ok {
+		t.Fatal("操作符 Token 不应解析为条件码")
+	}
+	if _, ok := (rule.Token{Kind: rule.KindCondition, Value: "abc"}).ConditionCode(); ok {
+		t.Fatal("非数字条件码不应解析成功")
+	}
+	if _, ok := (rule.Token{Kind: rule.KindOperator, Value: "999"}).Operator(); ok {
+		t.Fatal("未知操作符码不应解析成功")
+	}
+}
+
+func TestMatchLogFormatting(t *testing.T) {
+	log := rule.NewMatchLog()
+	log.Append("a")
+	log.Indent()
+	log.AppendResult(false, "b")
+	log.Dedent()
+	log.AppendResult(true, "c=%d", 7)
+	want := "a\n    b ✗\nc=7 ✓\n"
+	if log.String() != want {
+		t.Fatalf("日志格式不正确: got %q want %q", log.String(), want)
+	}
+	log.Append("")
+	if log.String() != want+"\n" {
+		t.Fatalf("空日志行应只输出换行: %q", log.String())
+	}
+	log.Reset()
+	if log.String() != "" {
+		t.Fatal("Reset 应清空日志")
+	}
+}

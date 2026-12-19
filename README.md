@@ -1,0 +1,156 @@
+# RuleForge
+
+RuleForge 是一个 Go 实现的通用规则引擎内核，提供结构化规则的表示、校验、编译、求值与多视图渲染能力。规则以 Token 序列描述，条件以自描述定义注册，调用方通过上下文注入事实数据。
+
+## 能力
+
+- Token 列表校验：括号平衡、条件与操作符邻接关系、枚举值域、日期格式、单值操作符限制。
+- 表达式树编译：双栈算法生成 `Node`，支持树到 Token 的往返序列化并移除多余括号。
+- 条件求值：条件以注册表声明，比较策略由值域决定；`AND`/`OR` 左右子树全部求值，过程日志显式传递。
+- 数据源声明：条件声明所需 `Source`，调用方按条件码汇总后自行预取数据；内核不发起任何 I/O。
+- 规则渲染：中文描述、Token 标注、`OR` 分支展开、图形化树输出。
+- 配置页元数据：输出连接符列表与条件配置链（操作符选项、输入组件、枚举选项、单位描述）。
+- 结构化输入：`Clause`/`Group` 描述“组间 OR、组内 AND”的规则组并转换为 Token。
+- 启动期校验：条件码范围与唯一性、名称/组件/操作符/作用域/值域非空、声明条件码完备性检查。
+
+具体条件实现、事实数据采集、规则持久化与执行调度由调用方提供。调用方通过 `registry.New` 注入条件，通过 `Context` 提供事实数据，通过 `Source` 声明外部依赖。
+
+## 设计特点
+
+通用规则引擎通常以文本脚本、DSL 或 JSON AST 作为规则输入。RuleForge 的设计重心集中在以下方面：
+
+1. **Token 序列作为持久化协议**：规则以 `condition`/`operator`/`value` 三类 Token 的平铺序列存储与传输，前端配置页与后端求值共用同一份结构，无需文本语法解析与代码生成。
+2. **条件定义同时驱动元数据与求值**：单个条件实现同时提供条件码、名称、输入组件、允许操作符、作用域、值域与取值逻辑；`meta.BuildPage` 直接由同一批描述生成前端配置项，减少配置页与求值逻辑的平行维护。
+3. **注册表启动期强校验**：条件码在 `[0, 128)` 内唯一，数组寻址实现 O(1) 查找；缺少声明条件码、重复条件码、元数据缺失均在构造阶段返回错误并终止。
+4. **多值集合语义**：条件实际值按列表处理并去重，`EQUAL` 要求集合完全相等，`NOT_EQUAL`/`NOT_IN` 要求与期望值不相交，`IN` 要求存在交集，`>`/`≥`/`<`/`≤` 要求全部实际值满足比较。该语义直接适配一个条件对应多个实际编码的场景。
+5. **全量求值日志**：`AND`/`OR` 不做短路，左右分支均执行并写入 `MatchLog`，日志带缩进层级，通过 `MatchLog.AppendResult` 输出 `✓`/`✗` 结论标记，可直接作为失败明细持久化用于线上排查。
+6. **数据源声明与懒加载配合**：条件通过 `RequiredSources` 声明外部数据源，`Registry.RequiredSources`/`Engine.RequiredSources` 按规则引用的条件码汇总依赖集合，调用方只需预取规则实际用到的数据。
+7. **值域与比较策略同源**：枚举校验、日志文案、中文描述与树形输出均读取同一 `ValueDomain` 与 `Comparator`，避免同一比较语义在多个位置重复实现。`BaseCondition[T]` 懒加载值域并保持实例唯一，特殊语义条件可嵌入后实现自定义 `Match`。
+
+## 目录结构
+
+```text
+ruleforge/
+├── doc.go                     模块根包说明
+├── rule/                      规则协议与数据模型
+│   ├── token.go               TokenKind、Token、Operator、Component、操作符集合、Token 解析方法
+│   ├── context.go             Context 事实容器
+│   ├── log.go                 MatchLog 过程日志与结论标记
+│   └── node.go                Node 表达式树节点
+├── condition/                 条件契约与值域比较
+│   ├── condition.go           Descriptor、Condition、Definition、BaseCondition、Source、Scope
+│   ├── domain.go              Domain、ValueDomain[T]、枚举/编码/日期值域
+│   └── comparator.go          Comparator[T]、CodeSetComparator、DateComparator、ParseDate、CompareDates、Normalize
+├── registry/                  条件注册表
+│   └── registry.go            Registry 构造校验、查找、作用域过滤、数据源汇总
+├── engine/                    规则运行时
+│   ├── engine.go              Engine、Result、Match、ReferencedCodes、RequiredSources、ContainsCondition
+│   ├── validate.go            Token 结构与值域校验
+│   ├── node.go                Compile、双栈建树、Tokens 序列化
+│   ├── evaluator.go           Evaluate 表达式树求值
+│   └── group.go               Clause、Group、TokensFromGroups、ValidateGroups
+├── render/                    渲染视图
+│   └── render.go              Describe、Annotate、Expand、Tree
+├── meta/                      配置页元数据
+│   └── meta.go                Connector、Item、Config、Page、Connectors、Configs、BuildPage
+└── internal/testkit/          跨包测试共用的示例条件与辅助
+```
+
+包依赖方向为：
+
+```text
+rule ← condition ← registry ← engine ← render
+```
+
+`rule` 不依赖其他子包；`condition` 依赖 `rule`；`registry` 依赖 `condition`；`engine` 依赖 `rule`、`condition`、`registry`；`render` 依赖 `engine`、`condition`、`rule`；`meta` 与 `registry` 同层，依赖 `rule`、`condition`、`registry`。`internal/testkit` 仅被各包测试导入。
+
+## Token 协议
+
+Token 的 JSON 结构为 `{"kind":"condition|operator|value","value":"..."}`。条件 Token 的 `value` 为条件码；操作符 Token 的 `value` 为操作符码字符串；值 Token 的 `value` 为原始输入值，多个值以半角逗号分隔。
+
+| 操作符码 | 符号 | 中文名称 | 类别 |
+| --- | --- | --- | --- |
+| 1 | `&&` | 且 | 逻辑 |
+| 2 | `\|\|` | 或 | 逻辑 |
+| 3 | `(` | （ | 左括号 |
+| 4 | `)` | ） | 右括号 |
+| 11 | `=` | 等于 | 多值比较 |
+| 12 | `≠` | 不等于 | 单值比较 |
+| 13 | `in` | 包含 | 多值比较 |
+| 14 | `not in` | 不包含 | 多值比较 |
+| 21 | `>` | 大于 | 单值比较 |
+| 22 | `≥` | 大于等于 | 单值比较 |
+| 23 | `<` | 小于 | 单值比较 |
+| 24 | `≤` | 小于等于 | 单值比较 |
+
+`AND`、`OR` 在同一括号层级内按自左向右结合，优先级通过括号显式表达。单值比较操作符后禁止配置逗号分隔的多个值。
+
+### 求值日志
+
+`MatchLog` 按嵌套层级缩进输出求值轨迹，结论行以 `✓`/`✗` 结尾，`AND`/`OR` 两个分支都会记录：
+
+```text
+AND {
+    [标签] 等于 [1]: 实际=[1], 期望=[1] (集合完全相等) ✓
+    [状态] 等于 [2]: 实际=[2], 期望=[2] (集合完全相等) ✓
+} ✓
+```
+
+比较失败时附带原因，例如 `(实际值为空)`、`(存在交集: 1)`、`(4 <= 5)`。规则校验失败与表达式树构建失败同样写入 `Result.Log`。
+
+## 快速开始
+
+```go
+import (
+    "ruleforge/condition"
+    "ruleforge/engine"
+    "ruleforge/registry"
+    "ruleforge/render"
+    "ruleforge/rule"
+)
+
+levelCondition := condition.NewBaseCondition[int](
+    condition.Definition{
+        Code:      1,
+        Label:     "等级",
+        Component: rule.ComponentSelect,
+        Operators: rule.MembershipOperators,
+        Scopes:    condition.NewScopeSet("order"),
+    },
+    func() *condition.ValueDomain[int] {
+        return condition.EnumDomain([]condition.Option{
+            {Value: "1", Label: "标准"},
+            {Value: "2", Label: "高级"},
+        })
+    },
+    func(ctx *rule.Context) []int { return ctx.Ints("levels") },
+)
+reg, err := registry.New(levelCondition)
+if err != nil {
+    return err
+}
+eng, err := engine.New(reg)
+if err != nil {
+    return err
+}
+
+tokens := []rule.Token{
+    rule.NewConditionToken(1),
+    rule.NewOperatorToken(rule.OpEqual),
+    rule.NewValueToken("2"),
+}
+result := eng.Match(tokens, rule.NewContext().Set("levels", []int{2}))
+// result.Matched == true
+// result.Log == "[等级] 等于 [2]: 实际=[2], 期望=[2] (集合完全相等) ✓\n"
+description := render.Describe(eng, tokens) // "等级 = '高级'"
+```
+
+完整可执行示例见 `engine/example_test.go`。
+
+## 测试
+
+```bash
+go test -race -cover ./...
+```
+
+测试全部采用集成方式，使用真实条件实现与注册表覆盖注册表校验、规则校验、建树往返、集合与日期比较、特殊语义条件、不短路日志、渲染、元数据、结构化规则组与 JSON 协议。
