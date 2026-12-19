@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/oxyuan/ruleforge/condition"
@@ -10,7 +9,7 @@ import (
 
 func (e *Engine) Compile(tokens []rule.Token) (*rule.Node, error) {
 	if len(tokens) == 0 {
-		return nil, fmt.Errorf("规则 Token 列表为空")
+		return nil, newValidationError(-1, "规则 Token 列表为空")
 	}
 	return e.parse(tokens)
 }
@@ -23,7 +22,7 @@ type tokenParser struct {
 
 func (e *Engine) parse(tokens []rule.Token) (*rule.Node, error) {
 	if len(tokens) == 0 {
-		return nil, fmt.Errorf("规则 Token 列表为空")
+		return nil, newValidationError(-1, "规则 Token 列表为空")
 	}
 	parser := &tokenParser{engine: e, tokens: tokens}
 	node, err := parser.parseExpression()
@@ -50,9 +49,10 @@ func (p *tokenParser) parseExpression() (*rule.Node, error) {
 		if !ok || !op.IsLogical() {
 			break
 		}
+		logicalIndex := p.pos
 		p.pos++
 		if p.pos >= len(p.tokens) {
-			return nil, fmt.Errorf("逻辑操作符后不能为空")
+			return nil, newValidationError(logicalIndex, "逻辑操作符后不能为空")
 		}
 		if err := p.requireTermStart("逻辑操作符后必须为条件或左括号"); err != nil {
 			return nil, err
@@ -74,29 +74,30 @@ func (p *tokenParser) parseTerm() (*rule.Node, error) {
 	case rule.KindOperator:
 		op, ok := token.Operator()
 		if !ok {
-			return nil, fmt.Errorf("无效的操作符码: %s", token.Value)
+			return nil, newValidationError(p.pos, "无效的操作符码: %s", token.Value)
 		}
 		if op == rule.OpLeftParen {
 			return p.parseGroup()
 		}
 		if op == rule.OpRightParen {
-			return nil, fmt.Errorf("括号不匹配: 右括号多余")
+			return nil, newValidationError(p.pos, "括号不匹配: 右括号多余")
 		}
 		if op.IsLogical() {
-			return nil, fmt.Errorf("逻辑操作符前缺少条件")
+			return nil, newValidationError(p.pos, "逻辑操作符前缺少条件")
 		}
-		return nil, fmt.Errorf("比较操作符前缺少条件")
+		return nil, newValidationError(p.pos, "比较操作符前缺少条件")
 	case rule.KindValue:
-		return nil, fmt.Errorf("第 %d 个 Token 类型非法: 值缺少前置比较", p.pos+1)
+		return nil, newValidationError(p.pos, "第 %d 个 Token 类型非法: 值缺少前置比较", p.pos+1)
 	default:
-		return nil, fmt.Errorf("第 %d 个 Token 类型非法: %s", p.pos+1, token.Kind)
+		return nil, newValidationError(p.pos, "第 %d 个 Token 类型非法: %s", p.pos+1, token.Kind)
 	}
 }
 
 func (p *tokenParser) parseGroup() (*rule.Node, error) {
+	openIndex := p.pos
 	p.pos++
 	if p.pos >= len(p.tokens) {
-		return nil, fmt.Errorf("括号不匹配: 左括号未闭合")
+		return nil, newValidationError(openIndex, "括号不匹配: 左括号未闭合")
 	}
 	if err := p.requireTermStart("左括号后必须为条件或左括号"); err != nil {
 		return nil, err
@@ -106,52 +107,63 @@ func (p *tokenParser) parseGroup() (*rule.Node, error) {
 		return nil, err
 	}
 	if p.pos >= len(p.tokens) {
-		return nil, fmt.Errorf("括号不匹配: 左括号未闭合")
+		return nil, newValidationError(openIndex, "括号不匹配: 左括号未闭合")
 	}
 	closeToken := p.tokens[p.pos]
 	closeOp, ok := closeToken.Operator()
 	if closeToken.Kind != rule.KindOperator || !ok || closeOp != rule.OpRightParen {
-		return nil, fmt.Errorf("括号不匹配: 缺少右括号")
+		return nil, newValidationError(p.pos, "括号不匹配: 缺少右括号")
 	}
 	p.pos++
 	return node, nil
 }
 
 func (p *tokenParser) parseComparison() (*rule.Node, error) {
+	conditionIndex := p.pos
 	conditionToken := p.tokens[p.pos]
 	code, ok := conditionToken.ConditionCode()
 	if !ok {
-		return nil, fmt.Errorf("无效的条件码: %s", conditionToken.Value)
+		return nil, newValidationError(conditionIndex, "无效的条件码: %s", conditionToken.Value)
 	}
 	cond, err := p.engine.registry.Lookup(code)
 	if err != nil {
-		return nil, fmt.Errorf("无效的条件码: %s", conditionToken.Value)
+		return nil, newValidationError(conditionIndex, "无效的条件码: %s", conditionToken.Value)
 	}
 	p.pos++
 	if p.pos >= len(p.tokens) || p.tokens[p.pos].Kind != rule.KindOperator {
-		return nil, fmt.Errorf("条件后必须跟随操作符")
+		index := conditionIndex
+		if p.pos < len(p.tokens) {
+			index = p.pos
+		}
+		return nil, newValidationError(index, "条件后必须跟随操作符")
 	}
+	operatorIndex := p.pos
 	operatorToken := p.tokens[p.pos]
 	op, ok := operatorToken.Operator()
 	if !ok {
-		return nil, fmt.Errorf("无效的操作符码: %s", operatorToken.Value)
+		return nil, newValidationError(operatorIndex, "无效的操作符码: %s", operatorToken.Value)
 	}
 	if !op.IsComparison() {
-		return nil, fmt.Errorf("条件后必须跟随比较操作符")
+		return nil, newValidationError(operatorIndex, "条件后必须跟随比较操作符")
 	}
 	if !operatorAllowed(cond, op) {
-		return nil, fmt.Errorf("条件“%s”不支持操作符: %s", cond.Label(), op.Label())
+		return nil, newValidationError(operatorIndex, "条件“%s”不支持操作符: %s", cond.Label(), op.Label())
 	}
 	p.pos++
 	if p.pos >= len(p.tokens) || p.tokens[p.pos].Kind != rule.KindValue {
-		return nil, fmt.Errorf("比较操作符后必须跟随值")
+		index := operatorIndex
+		if p.pos < len(p.tokens) {
+			index = p.pos
+		}
+		return nil, newValidationError(index, "比较操作符后必须跟随值")
 	}
+	valueIndex := p.pos
 	valueToken := p.tokens[p.pos]
 	if err := ValidateValue(cond, valueToken.Value); err != nil {
-		return nil, err
+		return nil, newValidationError(valueIndex, "%s", err.Error())
 	}
 	if op.IsScalarComparison() && strings.Contains(valueToken.Value, ",") {
-		return nil, fmt.Errorf("单值比较操作符后不允许配置多个值")
+		return nil, newValidationError(valueIndex, "单值比较操作符后不允许配置多个值")
 	}
 	p.pos++
 	return &rule.Node{
@@ -170,34 +182,34 @@ func (p *tokenParser) requireTermStart(message string) error {
 	case rule.KindOperator:
 		op, ok := token.Operator()
 		if !ok {
-			return fmt.Errorf("无效的操作符码: %s", token.Value)
+			return newValidationError(p.pos, "无效的操作符码: %s", token.Value)
 		}
 		if op == rule.OpLeftParen {
 			return nil
 		}
 	}
-	return fmt.Errorf("%s", message)
+	return newValidationError(p.pos, "%s", message)
 }
 
 func (p *tokenParser) trailingError(token rule.Token) error {
 	if token.Kind == rule.KindOperator {
 		op, ok := token.Operator()
 		if !ok {
-			return fmt.Errorf("无效的操作符码: %s", token.Value)
+			return newValidationError(p.pos, "无效的操作符码: %s", token.Value)
 		}
 		if op == rule.OpRightParen {
-			return fmt.Errorf("括号不匹配: 右括号多余")
+			return newValidationError(p.pos, "括号不匹配: 右括号多余")
 		}
 	}
 	if p.pos > 0 {
 		previous := p.tokens[p.pos-1]
 		if previous.Kind == rule.KindOperator {
 			if prevOp, ok := previous.Operator(); ok && prevOp == rule.OpRightParen {
-				return fmt.Errorf("右括号后只能跟随逻辑操作符或右括号")
+				return newValidationError(p.pos, "右括号后只能跟随逻辑操作符或右括号")
 			}
 		}
 	}
-	return fmt.Errorf("第 %d 个 Token 缺少逻辑操作符", p.pos+1)
+	return newValidationError(p.pos, "第 %d 个 Token 缺少逻辑操作符", p.pos+1)
 }
 
 func operatorAllowed(cond condition.Condition, op rule.Operator) bool {
