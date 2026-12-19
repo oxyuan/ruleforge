@@ -134,6 +134,9 @@ func (e *Engine) failureResult(err error, traceFormat string, args ...any) Resul
 }
 
 func (e *Engine) RequiredSources(tokens []rule.Token) (condition.SourceSet, error) {
+	if _, err := e.parse(tokens); err != nil {
+		return nil, err
+	}
 	return e.registry.RequiredSources(ReferencedCodes(tokens))
 }
 

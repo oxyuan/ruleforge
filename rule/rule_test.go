@@ -2,6 +2,7 @@ package rule_test
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -273,12 +274,13 @@ func TestDocumentVersionAndCopy(t *testing.T) {
 		t.Fatalf("当前版本应通过校验: %v", err)
 	}
 	doc.Version = 0
-	if err := doc.ValidateVersion(); err == nil || !strings.Contains(err.Error(), "不支持的规则文档版本") {
+	if err := doc.ValidateVersion(); err == nil || !errors.Is(err, rule.ErrUnsupportedVersion) ||
+		!strings.Contains(err.Error(), "不支持的规则文档版本") {
 		t.Fatalf("旧版本应校验失败: %v", err)
 	}
 	doc.Version = rule.SchemaVersion + 1
-	if err := doc.ValidateVersion(); err == nil {
-		t.Fatal("未知版本应校验失败")
+	if err := doc.ValidateVersion(); err == nil || !errors.Is(err, rule.ErrUnsupportedVersion) {
+		t.Fatalf("未知版本应校验失败: %v", err)
 	}
 }
 

@@ -472,6 +472,16 @@ func TestReferencedCodesSourcesAndContainsCondition(t *testing.T) {
 	if _, err := eng.RequiredSources([]rule.Token{rule.NewConditionToken(999), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("1")}); err == nil {
 		t.Fatal("未知条件码在汇总数据源时应报错")
 	}
+	if _, err := eng.RequiredSources(nil); err == nil || !strings.Contains(err.Error(), "规则 Token 列表为空") {
+		t.Fatalf("空规则汇总数据源应报错: %v", err)
+	}
+	if _, err := eng.RequiredSources([]rule.Token{
+		rule.NewConditionToken(testkit.CodeActivity), rule.NewValueToken("1"),
+		rule.NewOperatorToken(rule.OpAnd),
+		rule.NewConditionToken(testkit.CodeTag), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("1"),
+	}); err == nil || !strings.Contains(err.Error(), "条件后必须跟随操作符") {
+		t.Fatalf("非法规则汇总数据源应报语法错误: %v", err)
+	}
 
 	if !eng.ContainsCondition(tokens, testkit.CodeTag) {
 		t.Fatal("应检测到引用的条件")

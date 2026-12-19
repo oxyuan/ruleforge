@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -110,5 +111,38 @@ func TestDocumentValidationCompilationAndMatch(t *testing.T) {
 	result = eng.MatchDocument(doc, nil)
 	if result.Matched || result.Err == nil || !strings.Contains(result.Trace, "匹配上下文不能为空") {
 		t.Fatalf("空上下文应返回错误: %+v", result)
+	}
+}
+
+func TestRequiredSourcesForDocument(t *testing.T) {
+	eng := newTestEngine(t)
+	tokens := testkit.JoinTokens(rule.OpAnd,
+		testkit.ComparisonTokens(testkit.CodeActivity, rule.OpIn, "1"),
+		testkit.ComparisonTokens(testkit.CodeAvailability, rule.OpEqual, "2"),
+	)
+	doc := rule.NewDocument(string(testkit.ScopeSet), tokens)
+	sources, err := eng.RequiredSourcesForDocument(doc)
+	if err != nil {
+		t.Fatalf("汇总文档数据源失败: %v", err)
+	}
+	want := []condition.Source{testkit.SourceActivity, testkit.SourceAvailability}
+	if got := sources.Sorted(); len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("文档所需数据源不正确: %v", got)
+	}
+
+	wrongScope := rule.NewDocument(string(testkit.ScopeSingle), tokens)
+	if _, err := eng.RequiredSourcesForDocument(wrongScope); err == nil || !strings.Contains(err.Error(), "不支持作用域") {
+		t.Fatalf("跨作用域文档应汇总失败: %v", err)
+	}
+
+	unsupportedVersion := doc
+	unsupportedVersion.Version = rule.SchemaVersion + 1
+	if _, err := eng.RequiredSourcesForDocument(unsupportedVersion); !errors.Is(err, rule.ErrUnsupportedVersion) {
+		t.Fatalf("未知版本文档应返回版本哨兵错误: %v", err)
+	}
+
+	invalid := rule.NewDocument(string(testkit.ScopeSet), []rule.Token{rule.NewConditionToken(testkit.CodeActivity), rule.NewValueToken("1")})
+	if _, err := eng.RequiredSourcesForDocument(invalid); err == nil || !strings.Contains(err.Error(), "条件后必须跟随操作符") {
+		t.Fatalf("非法文档应汇总失败: %v", err)
 	}
 }

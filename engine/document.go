@@ -65,6 +65,13 @@ func (e *Engine) CompileDocument(doc rule.Document) (*rule.Node, error) {
 	return e.Compile(doc.Tokens)
 }
 
+func (e *Engine) RequiredSourcesForDocument(doc rule.Document) (condition.SourceSet, error) {
+	if err := e.ValidateDocument(doc); err != nil {
+		return nil, err
+	}
+	return e.registry.RequiredSources(ReferencedCodes(doc.Tokens))
+}
+
 func (e *Engine) MatchDocument(doc rule.Document, ctx *rule.Context) Result {
 	node, err := e.CompileDocument(doc)
 	if err != nil {
