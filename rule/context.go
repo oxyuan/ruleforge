@@ -1,6 +1,9 @@
 package rule
 
-import "time"
+import (
+	"sort"
+	"time"
+)
 
 type Context struct {
 	values map[string]any
@@ -8,6 +11,40 @@ type Context struct {
 
 func NewContext() *Context {
 	return &Context{values: make(map[string]any)}
+}
+
+func NewContextWith(values map[string]any) *Context {
+	context := NewContext()
+	for key, value := range values {
+		context.values[key] = value
+	}
+	return context
+}
+
+func (c *Context) Clone() *Context {
+	if c == nil {
+		return NewContext()
+	}
+	return NewContextWith(c.values)
+}
+
+func (c *Context) Len() int {
+	if c == nil {
+		return 0
+	}
+	return len(c.values)
+}
+
+func (c *Context) Keys() []string {
+	if c == nil || len(c.values) == 0 {
+		return []string{}
+	}
+	keys := make([]string, 0, len(c.values))
+	for key := range c.values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func (c *Context) Set(key string, value any) *Context {

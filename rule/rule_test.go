@@ -377,3 +377,43 @@ func TestNilTraceIsSafeNoop(t *testing.T) {
 		t.Fatalf("nil 追踪 JSON 应为空数组: %s %v", encoded, err)
 	}
 }
+
+func TestContextBatchConstructionAndClone(t *testing.T) {
+	values := map[string]any{
+		"tags":   []int{1, 2},
+		"status": "active",
+	}
+	context := rule.NewContextWith(values)
+	values["status"] = "changed"
+	if got := context.String("status"); got != "active" {
+		t.Fatalf("批量构造应复制外部 map: %q", got)
+	}
+	if context.Len() != 2 {
+		t.Fatalf("上下文长度不正确: %d", context.Len())
+	}
+	if keys := context.Keys(); !reflect.DeepEqual(keys, []string{"status", "tags"}) {
+		t.Fatalf("上下文键应排序返回: %v", keys)
+	}
+
+	clone := context.Clone()
+	clone.Set("status", "other")
+	if context.String("status") != "active" || clone.String("status") != "other" {
+		t.Fatalf("克隆上下文应独立修改: origin=%s clone=%s", context.String("status"), clone.String("status"))
+	}
+	cloneInts := clone.Ints("tags")
+	cloneInts[0] = 9
+	if got := context.Ints("tags"); !reflect.DeepEqual(got, []int{1, 2}) {
+		t.Fatalf("上下文切片访问应返回副本: %v", got)
+	}
+
+	var nilContext *rule.Context
+	if nilContext.Len() != 0 || len(nilContext.Keys()) != 0 {
+		t.Fatal("nil 上下文长度与键列表应为空")
+	}
+	if nilClone := nilContext.Clone(); nilClone == nil || nilClone.Len() != 0 {
+		t.Fatalf("nil 上下文克隆应返回空上下文: %#v", nilClone)
+	}
+	if empty := rule.NewContextWith(nil); empty.Len() != 0 || len(empty.Keys()) != 0 {
+		t.Fatalf("空 map 构造应返回空上下文: %#v", empty)
+	}
+}
