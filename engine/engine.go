@@ -19,6 +19,29 @@ const (
 	ShortCircuitEvaluation
 )
 
+func (m EvaluationMode) String() string {
+	switch m {
+	case FullEvaluation:
+		return "full"
+	case ShortCircuitEvaluation:
+		return "short_circuit"
+	default:
+		return fmt.Sprintf("unknown(%d)", int(m))
+	}
+}
+
+// ParseEvaluationMode 解析配置字符串，空字符串按 full 处理。
+func ParseEvaluationMode(value string) (EvaluationMode, error) {
+	switch value {
+	case "", "full":
+		return FullEvaluation, nil
+	case "short_circuit":
+		return ShortCircuitEvaluation, nil
+	default:
+		return 0, fmt.Errorf("不支持的求值模式: %s", value)
+	}
+}
+
 // Option 配置 Engine 构造参数。
 type Option func(*Engine)
 

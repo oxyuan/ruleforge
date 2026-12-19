@@ -18,6 +18,37 @@ func newShortCircuitEngine(t *testing.T) *engine.Engine {
 	return eng
 }
 
+func TestEvaluationModeTextAndParsing(t *testing.T) {
+	if engine.FullEvaluation.String() != "full" || engine.ShortCircuitEvaluation.String() != "short_circuit" {
+		t.Fatalf("求值模式文本不正确: %s %s", engine.FullEvaluation, engine.ShortCircuitEvaluation)
+	}
+	if got := engine.EvaluationMode(99).String(); !strings.Contains(got, "unknown(99)") {
+		t.Fatalf("未知求值模式文本不正确: %s", got)
+	}
+	tests := []struct {
+		value   string
+		want    engine.EvaluationMode
+		wantErr bool
+	}{
+		{value: "", want: engine.FullEvaluation},
+		{value: "full", want: engine.FullEvaluation},
+		{value: "short_circuit", want: engine.ShortCircuitEvaluation},
+		{value: "short", wantErr: true},
+	}
+	for _, test := range tests {
+		mode, err := engine.ParseEvaluationMode(test.value)
+		if test.wantErr {
+			if err == nil || !strings.Contains(err.Error(), "不支持的求值模式") {
+				t.Fatalf("非法模式 %q 应解析失败: %v", test.value, err)
+			}
+			continue
+		}
+		if err != nil || mode != test.want {
+			t.Fatalf("模式 %q 解析不正确: mode=%v err=%v", test.value, mode, err)
+		}
+	}
+}
+
 func TestEvaluationModeDefaultsToFull(t *testing.T) {
 	eng := newTestEngine(t)
 	if eng.EvaluationMode() != engine.FullEvaluation {
