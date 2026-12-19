@@ -21,6 +21,14 @@ type Comparator[T comparable] interface {
 	Compare(actual []T, op rule.Operator, rawValue, conditionLabel string, trace *rule.Trace) bool
 }
 
+type OperatorSupport interface {
+	SupportsOperator(op rule.Operator) bool
+}
+
+type RawValueValidator interface {
+	ValidateRawValue(raw string) error
+}
+
 type ValueDomain[T comparable] struct {
 	options    []Option
 	unit       string
@@ -64,4 +72,20 @@ func (d *ValueDomain[T]) HasOptions() bool {
 
 func (d *ValueDomain[T]) Comparator() Comparator[T] {
 	return d.comparator
+}
+
+func (d *ValueDomain[T]) SupportsOperator(op rule.Operator) bool {
+	support, ok := any(d.comparator).(OperatorSupport)
+	if !ok {
+		return true
+	}
+	return support.SupportsOperator(op)
+}
+
+func (d *ValueDomain[T]) ValidateRawValue(raw string) error {
+	validator, ok := any(d.comparator).(RawValueValidator)
+	if !ok {
+		return nil
+	}
+	return validator.ValidateRawValue(raw)
 }

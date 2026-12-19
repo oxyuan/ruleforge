@@ -71,7 +71,35 @@ func TestRegistryRejectsInvalidDefinitions(t *testing.T) {
 		{name: "组件为空", conditions: []condition.Condition{withComponent(valid, "")}, wantErr: "条件组件为空"},
 		{name: "操作符为空", conditions: []condition.Condition{withOperators(valid)}, wantErr: "条件操作符为空"},
 		{name: "作用域为空", conditions: []condition.Condition{withScopes(valid)}, wantErr: "条件作用域为空"},
+		{name: "作用域包含空值", conditions: []condition.Condition{withScopes(valid, condition.ScopeSet{""})}, wantErr: "条件作用域包含空值"},
 		{name: "值域为空", conditions: []condition.Condition{withDomain(valid, nil)}, wantErr: "条件值域为空"},
+		{name: "组件非法", conditions: []condition.Condition{withComponent(valid, "slider")}, wantErr: "条件组件非法"},
+		{name: "非法操作符", conditions: []condition.Condition{withOperators(valid, 999)}, wantErr: "条件操作符非法"},
+		{name: "逻辑操作符", conditions: []condition.Condition{withOperators(valid, rule.OpAnd)}, wantErr: "必须为比较操作符"},
+		{name: "重复操作符", conditions: []condition.Condition{withOperators(valid, rule.OpEqual, rule.OpEqual)}, wantErr: "条件操作符重复"},
+		{
+			name: "日期值域不支持等于操作",
+			conditions: []condition.Condition{withOperators(
+				withDomain(valid, condition.DateDomain("年月日")),
+				rule.OpEqual,
+			)},
+			wantErr: "条件操作符不受值域支持",
+		},
+		{
+			name: "值域选项重复",
+			conditions: []condition.Condition{withDomain(valid, condition.EnumDomain([]condition.Option{
+				{Value: "1", Label: "是"},
+				{Value: "1", Label: "否"},
+			}))},
+			wantErr: "值域选项值重复",
+		},
+		{
+			name: "值域选项值为空",
+			conditions: []condition.Condition{withDomain(valid, condition.EnumDomain([]condition.Option{
+				{Value: " ", Label: "空"},
+			}))},
+			wantErr: "值域选项值为空",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -101,13 +129,17 @@ func withComponent(cond fixtureCondition, component rule.Component) fixtureCondi
 	return cond
 }
 
-func withOperators(cond fixtureCondition) fixtureCondition {
-	cond.operators = nil
+func withOperators(cond fixtureCondition, operators ...rule.Operator) fixtureCondition {
+	cond.operators = operators
 	return cond
 }
 
-func withScopes(cond fixtureCondition) fixtureCondition {
-	cond.scopes = nil
+func withScopes(cond fixtureCondition, scopes ...condition.ScopeSet) fixtureCondition {
+	if len(scopes) == 0 {
+		cond.scopes = nil
+		return cond
+	}
+	cond.scopes = scopes[0]
 	return cond
 }
 

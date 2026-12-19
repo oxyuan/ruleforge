@@ -20,28 +20,24 @@ func ValidateValue(cond condition.Condition, value string) error {
 	if strings.TrimSpace(value) == "" {
 		return fmt.Errorf("值不能为空")
 	}
-	if cond.Component() == rule.ComponentDatePicker {
-		if _, err := condition.ParseDate(value); err != nil {
-			return fmt.Errorf("日期格式非法: %s", value)
-		}
-		return nil
-	}
 	options := cond.Domain().Options()
-	if len(options) == 0 {
-		return nil
-	}
-	for _, raw := range strings.Split(value, ",") {
-		trimmed := strings.TrimSpace(raw)
-		found := false
-		for _, option := range options {
-			if option.Value == trimmed {
-				found = true
-				break
+	if len(options) > 0 {
+		for _, raw := range strings.Split(value, ",") {
+			trimmed := strings.TrimSpace(raw)
+			found := false
+			for _, option := range options {
+				if option.Value == trimmed {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return fmt.Errorf("值 %s 不是条件“%s”的合法枚举值", raw, cond.Label())
 			}
 		}
-		if !found {
-			return fmt.Errorf("值 %s 不是条件“%s”的合法枚举值", raw, cond.Label())
-		}
+	}
+	if validator, ok := cond.Domain().(condition.RawValueValidator); ok {
+		return validator.ValidateRawValue(value)
 	}
 	return nil
 }

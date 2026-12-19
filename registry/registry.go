@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"ruleforge/condition"
+	"ruleforge/rule"
 )
 
 // CodeLimit 是条件码上限，数组寻址避免 Map 开销。
@@ -53,14 +54,67 @@ func validateCondition(cond condition.Condition) error {
 	if cond.Component() == "" {
 		return fmt.Errorf("条件组件为空 (code=%d)", code)
 	}
-	if len(cond.Operators()) == 0 {
+	switch cond.Component() {
+	case rule.ComponentSelect, rule.ComponentDatePicker, rule.ComponentInput:
+	default:
+		return fmt.Errorf("条件组件非法 (code=%d): %s", code, cond.Component())
+	}
+	operators := cond.Operators()
+	if len(operators) == 0 {
 		return fmt.Errorf("条件操作符为空 (code=%d)", code)
 	}
-	if len(cond.Scopes()) == 0 {
+	scopes := cond.Scopes()
+	if len(scopes) == 0 {
 		return fmt.Errorf("条件作用域为空 (code=%d)", code)
 	}
-	if cond.Domain() == nil {
+	for _, scope := range scopes {
+		if strings.TrimSpace(string(scope)) == "" {
+			return fmt.Errorf("条件作用域包含空值 (code=%d)", code)
+		}
+	}
+	domain := cond.Domain()
+	if domain == nil {
 		return fmt.Errorf("条件值域为空 (code=%d)", code)
+	}
+	if err := validateOperators(cond, operators); err != nil {
+		return err
+	}
+	return validateOptions(cond, domain)
+}
+
+func validateOperators(cond condition.Condition, operators []rule.Operator) error {
+	code := cond.Code()
+	seen := make(map[rule.Operator]struct{}, len(operators))
+	support, hasSupport := any(cond.Domain()).(condition.OperatorSupport)
+	for _, op := range operators {
+		if !op.IsValid() {
+			return fmt.Errorf("条件操作符非法 (code=%d): %d", code, op.Code())
+		}
+		if !op.IsComparison() {
+			return fmt.Errorf("条件操作符必须为比较操作符 (code=%d): %s", code, op.Label())
+		}
+		if _, ok := seen[op]; ok {
+			return fmt.Errorf("条件操作符重复 (code=%d): %s", code, op.Label())
+		}
+		seen[op] = struct{}{}
+		if hasSupport && !support.SupportsOperator(op) {
+			return fmt.Errorf("条件操作符不受值域支持 (code=%d): %s", code, op.Label())
+		}
+	}
+	return nil
+}
+
+func validateOptions(cond condition.Condition, domain condition.Domain) error {
+	code := cond.Code()
+	seen := make(map[string]struct{})
+	for _, option := range domain.Options() {
+		if strings.TrimSpace(option.Value) == "" {
+			return fmt.Errorf("值域选项值为空 (code=%d)", code)
+		}
+		if _, ok := seen[option.Value]; ok {
+			return fmt.Errorf("值域选项值重复 (code=%d): %s", code, option.Value)
+		}
+		seen[option.Value] = struct{}{}
 	}
 	return nil
 }

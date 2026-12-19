@@ -29,6 +29,9 @@ func TestValidateAcceptsValidRules(t *testing.T) {
 	if err := eng.Validate(testkit.ComparisonTokens(testkit.CodeScore, rule.OpEqual, "100")); err != nil {
 		t.Fatalf("自由输入值应通过校验: %v", err)
 	}
+	if err := eng.Validate(testkit.ComparisonTokens(testkit.CodeScore, rule.OpEqual, "abc")); err == nil || !strings.Contains(err.Error(), "不是合法整数") {
+		t.Fatalf("自由输入非整数值应在校验阶段拦截: %v", err)
+	}
 	if err := eng.Validate(testkit.ComparisonTokens(testkit.CodePriority, rule.OpEqual, "2,3")); err != nil {
 		t.Fatalf("多值操作符后应允许多个枚举值: %v", err)
 	}
@@ -353,8 +356,14 @@ func TestValidateValue(t *testing.T) {
 	if err := engine.ValidateValue(tag, "1,9"); err == nil || !strings.Contains(err.Error(), "值 9 不是条件“标签”的合法枚举值") {
 		t.Fatalf("无效枚举值应报错: %v", err)
 	}
-	if err := engine.ValidateValue(score, "abc"); err != nil {
-		t.Fatalf("自由输入值域不做枚举校验: %v", err)
+	if err := engine.ValidateValue(score, "100"); err != nil {
+		t.Fatalf("自由输入整数值应通过: %v", err)
+	}
+	if err := engine.ValidateValue(score, "100,200"); err != nil {
+		t.Fatalf("自由输入多个整数应通过: %v", err)
+	}
+	if err := engine.ValidateValue(score, "abc"); err == nil || !strings.Contains(err.Error(), "不是合法整数") {
+		t.Fatalf("自由输入非整数应报错: %v", err)
 	}
 	if err := engine.ValidateValue(occurredAt, "2023-01-01"); err != nil {
 		t.Fatalf("有效日期应通过: %v", err)

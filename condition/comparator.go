@@ -13,6 +13,26 @@ import (
 
 type CodeSetComparator struct{}
 
+func (CodeSetComparator) SupportsOperator(op rule.Operator) bool {
+	switch op {
+	case rule.OpEqual, rule.OpNotEqual, rule.OpIn, rule.OpNotIn,
+		rule.OpGreaterThan, rule.OpGreaterThanOrEqual, rule.OpLessThan, rule.OpLessThanOrEqual:
+		return true
+	default:
+		return false
+	}
+}
+
+func (CodeSetComparator) ValidateRawValue(raw string) error {
+	for _, item := range strings.Split(raw, ",") {
+		trimmed := strings.TrimSpace(item)
+		if _, err := strconv.Atoi(trimmed); err != nil {
+			return fmt.Errorf("值 %q 不是合法整数", trimmed)
+		}
+	}
+	return nil
+}
+
 func (CodeSetComparator) Compare(actual []int, op rule.Operator, rawValue, conditionLabel string, trace *rule.Trace) bool {
 	actualValues := actual
 	if actualValues == nil {
@@ -166,6 +186,22 @@ func formatIntSlice(values []int) string {
 }
 
 type DateComparator struct{}
+
+func (DateComparator) SupportsOperator(op rule.Operator) bool {
+	switch op {
+	case rule.OpGreaterThan, rule.OpGreaterThanOrEqual, rule.OpLessThan, rule.OpLessThanOrEqual:
+		return true
+	default:
+		return false
+	}
+}
+
+func (DateComparator) ValidateRawValue(raw string) error {
+	if _, err := ParseDate(raw); err != nil {
+		return fmt.Errorf("日期格式非法: %s", raw)
+	}
+	return nil
+}
 
 func (DateComparator) Compare(actual []time.Time, op rule.Operator, rawValue, conditionLabel string, trace *rule.Trace) bool {
 	var actualDate time.Time

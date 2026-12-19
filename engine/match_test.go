@@ -178,8 +178,8 @@ func TestIntegerComparisonSemantics(t *testing.T) {
 	if invalid.Matched {
 		t.Fatal("期望值不是整数时不应匹配")
 	}
-	if !strings.Contains(invalid.Trace, "期望值解析失败") {
-		t.Fatalf("期望值解析失败应写入追踪: %s", invalid.Trace)
+	if !strings.Contains(invalid.Trace, "不是合法整数") {
+		t.Fatalf("非法整数值应在校验阶段拦截: %s", invalid.Trace)
 	}
 }
 

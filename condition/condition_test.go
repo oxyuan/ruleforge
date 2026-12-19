@@ -105,6 +105,45 @@ func TestComparatorsUnsupportedCases(t *testing.T) {
 	}
 }
 
+func TestValueDomainCapabilities(t *testing.T) {
+	code := condition.CodeDomain(nil, "分")
+	for _, op := range []rule.Operator{
+		rule.OpEqual, rule.OpNotEqual, rule.OpIn, rule.OpNotIn,
+		rule.OpGreaterThan, rule.OpGreaterThanOrEqual, rule.OpLessThan, rule.OpLessThanOrEqual,
+	} {
+		if !code.SupportsOperator(op) {
+			t.Fatalf("整数值域应支持比较操作符 %s", op.Label())
+		}
+	}
+	if code.SupportsOperator(rule.OpAnd) || code.SupportsOperator(rule.OpLeftParen) {
+		t.Fatal("整数值域不应支持逻辑操作符或括号")
+	}
+	if err := code.ValidateRawValue("1, 2"); err != nil {
+		t.Fatalf("合法整数列表应通过校验: %v", err)
+	}
+	if err := code.ValidateRawValue("1, x"); err == nil || !strings.Contains(err.Error(), "不是合法整数") {
+		t.Fatalf("非法整数应报错: %v", err)
+	}
+
+	date := condition.DateDomain("年月日")
+	for _, op := range []rule.Operator{
+		rule.OpGreaterThan, rule.OpGreaterThanOrEqual, rule.OpLessThan, rule.OpLessThanOrEqual,
+	} {
+		if !date.SupportsOperator(op) {
+			t.Fatalf("日期值域应支持排序操作符 %s", op.Label())
+		}
+	}
+	if date.SupportsOperator(rule.OpEqual) || date.SupportsOperator(rule.OpIn) {
+		t.Fatal("日期值域不应支持等于或包含操作符")
+	}
+	if err := date.ValidateRawValue("2023-01-02"); err != nil {
+		t.Fatalf("合法日期应通过校验: %v", err)
+	}
+	if err := date.ValidateRawValue("bad-date"); err == nil || !strings.Contains(err.Error(), "日期格式非法") {
+		t.Fatalf("非法日期应报错: %v", err)
+	}
+}
+
 func TestBaseConditionDomainAndPanics(t *testing.T) {
 	var events []string
 	cond := condition.NewBaseCondition[int](
