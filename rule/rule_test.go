@@ -226,21 +226,34 @@ func TestTokenParsing(t *testing.T) {
 
 func TestTraceFormatting(t *testing.T) {
 	trace := rule.NewTrace()
-	trace.Append("a")
-	trace.Indent()
-	trace.AppendResult(false, "b")
-	trace.Dedent()
-	trace.AppendResult(true, "c=%d", 7)
-	want := "a\n    b ✗\nc=7 ✓\n"
+	trace.BeginGroup("AND")
+	trace.AppendResult(true, "标签 等于 [1]: 实际=[1], 期望=[1] (集合完全相等)")
+	trace.BeginGroup("OR")
+	trace.AppendResult(false, "状态 等于 [2]: 实际=[], 期望=[2] (实际值为空)")
+	trace.Append("右侧分支短路跳过")
+	trace.EndGroup(true)
+	trace.EndGroup(false)
+	want := "✗ AND\n" +
+		"├── ✓ 标签 等于 [1]: 实际=[1], 期望=[1] (集合完全相等)\n" +
+		"└── ✓ OR\n" +
+		"    ├── ✗ 状态 等于 [2]: 实际=[], 期望=[2] (实际值为空)\n" +
+		"    └── 右侧分支短路跳过\n"
 	if trace.String() != want {
-		t.Fatalf("追踪格式不正确: got %q want %q", trace.String(), want)
+		t.Fatalf("追踪格式不正确:\ngot:\n%s\nwant:\n%s", trace.String(), want)
 	}
 	trace.Append("")
 	if trace.String() != want+"\n" {
 		t.Fatalf("空追踪行应只输出换行: %q", trace.String())
 	}
+	trace.EndGroup(true)
 	trace.Reset()
 	if trace.String() != "" {
 		t.Fatal("Reset 应清空追踪")
+	}
+
+	plain := rule.NewTrace()
+	plain.Appendf("value=%d", 7)
+	if plain.String() != "value=7\n" {
+		t.Fatalf("Appendf 输出不正确: %q", plain.String())
 	}
 }

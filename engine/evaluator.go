@@ -24,12 +24,11 @@ func (e *Engine) Evaluate(node *rule.Node, ctx *rule.Context, trace *rule.Trace)
 
 func (e *Engine) evaluateLogical(node *rule.Node, ctx *rule.Context, trace *rule.Trace) bool {
 	isAnd := node.Operator == rule.OpAnd
+	label := "OR"
 	if isAnd {
-		trace.Append("AND {")
-	} else {
-		trace.Append("OR {")
+		label = "AND"
 	}
-	trace.Indent()
+	trace.BeginGroup(label)
 
 	leftMatch := e.Evaluate(node.Left, ctx, trace)
 	rightMatch := false
@@ -39,12 +38,11 @@ func (e *Engine) evaluateLogical(node *rule.Node, ctx *rule.Context, trace *rule
 		rightMatch = e.Evaluate(node.Right, ctx, trace)
 	}
 
-	trace.Dedent()
 	result := leftMatch && rightMatch
 	if !isAnd {
 		result = leftMatch || rightMatch
 	}
-	trace.AppendResult(result, "}")
+	trace.EndGroup(result)
 	return result
 }
 
@@ -73,7 +71,7 @@ func (e *Engine) evaluateComparison(node *rule.Node, ctx *rule.Context, trace *r
 		return false
 	}
 	if !node.Operator.IsValid() {
-		trace.AppendResult(false, "[%s] 不支持的操作符: code=%d", cond.Label(), node.Operator.Code())
+		trace.AppendResult(false, "%s 不支持的操作符: code=%d", cond.Label(), node.Operator.Code())
 		return false
 	}
 	return cond.Match(node.Operator, node.Right.Value, ctx, trace)

@@ -19,7 +19,7 @@ func TestMatchSimpleComplexAndLogging(t *testing.T) {
 	if !result.Matched {
 		t.Fatalf("规则应匹配: %s", result.Trace)
 	}
-	wantTrace := "[标签] 等于 [1]: 实际=[1], 期望=[1] (集合完全相等) ✓\n"
+	wantTrace := "✓ 标签 等于 [1]: 实际=[1], 期望=[1] (集合完全相等)\n"
 	if result.Trace != wantTrace {
 		t.Fatalf("单条件追踪不符合预期:\ngot:  %q\nwant: %q", result.Trace, wantTrace)
 	}
@@ -41,10 +41,9 @@ func TestMatchSimpleComplexAndLogging(t *testing.T) {
 	if !andResult.Matched {
 		t.Fatalf("AND 规则应匹配: %s", andResult.Trace)
 	}
-	wantAndTrace := "AND {\n" +
-		"    [标签] 等于 [1]: 实际=[1], 期望=[1] (集合完全相等) ✓\n" +
-		"    [状态] 等于 [2]: 实际=[2], 期望=[2] (集合完全相等) ✓\n" +
-		"} ✓\n"
+	wantAndTrace := "✓ AND\n" +
+		"├── ✓ 标签 等于 [1]: 实际=[1], 期望=[1] (集合完全相等)\n" +
+		"└── ✓ 状态 等于 [2]: 实际=[2], 期望=[2] (集合完全相等)\n"
 	if andResult.Trace != wantAndTrace {
 		t.Fatalf("AND 追踪不符合预期:\ngot:\n%s\nwant:\n%s", andResult.Trace, wantAndTrace)
 	}
@@ -58,8 +57,13 @@ func TestMatchSimpleComplexAndLogging(t *testing.T) {
 	if !innerResult.Matched {
 		t.Fatalf("复合规则应匹配: %s", innerResult.Trace)
 	}
-	if !strings.Contains(innerResult.Trace, "OR {") || !strings.Contains(innerResult.Trace, "AND {") {
-		t.Fatalf("复合规则追踪应包含逻辑节点: %s", innerResult.Trace)
+	wantInnerTrace := "✓ AND\n" +
+		"├── ✓ 标签 等于 [1]: 实际=[1], 期望=[1] (集合完全相等)\n" +
+		"└── ✓ OR\n" +
+		"    ├── ✓ 优先级 不包含 [2,3]: 实际=[8], 期望=[2, 3]\n" +
+		"    └── ✓ 状态 等于 [2]: 实际=[2], 期望=[2] (集合完全相等)\n"
+	if innerResult.Trace != wantInnerTrace {
+		t.Fatalf("复合规则追踪不符合预期:\ngot:\n%s\nwant:\n%s", innerResult.Trace, wantInnerTrace)
 	}
 }
 
@@ -75,7 +79,7 @@ func TestFullEvaluationDoesNotShortCircuit(t *testing.T) {
 	if !orResult.Matched {
 		t.Fatalf("左分支为真时 OR 应匹配: %s", orResult.Trace)
 	}
-	if !strings.Contains(orResult.Trace, "[标签]") {
+	if !strings.Contains(orResult.Trace, "标签") {
 		t.Fatalf("OR 不短路，右分支必须留下追踪: %s", orResult.Trace)
 	}
 
@@ -87,7 +91,7 @@ func TestFullEvaluationDoesNotShortCircuit(t *testing.T) {
 	if andResult.Matched {
 		t.Fatal("实际值为空时 AND 不应匹配")
 	}
-	if !strings.Contains(andResult.Trace, "[标签]") || !strings.Contains(andResult.Trace, "[状态]") {
+	if !strings.Contains(andResult.Trace, "标签") || !strings.Contains(andResult.Trace, "状态") {
 		t.Fatalf("AND 不短路，左右分支都必须留下追踪: %s", andResult.Trace)
 	}
 }

@@ -168,7 +168,7 @@ func NewReferenceDateCondition() condition.Condition {
 func (c *referenceDateCondition) Match(op rule.Operator, rawValue string, ctx *rule.Context, trace *rule.Trace) bool {
 	code, err := strconv.Atoi(strings.TrimSpace(rawValue))
 	if err != nil {
-		trace.AppendResult(false, "[%s] 基准时间值格式错误: val=%s", c.Label(), rawValue)
+		trace.AppendResult(false, "%s 基准时间值格式错误: val=%s", c.Label(), rawValue)
 		return false
 	}
 	rawDates, _ := ctx.Get("referenceDates")
@@ -180,12 +180,12 @@ func (c *referenceDateCondition) Match(op rule.Operator, rawValue string, ctx *r
 		ok = true
 	}
 	if !ok || date.IsZero() {
-		trace.AppendResult(false, "[%s] 未找到对应日期: code=%d", c.Label(), code)
+		trace.AppendResult(false, "%s 未找到对应日期: code=%d", c.Label(), code)
 		return false
 	}
 	asOfDate, ok := ctx.Date("asOfDate")
 	if !ok || asOfDate.IsZero() {
-		trace.AppendResult(false, "[%s] 基准日期为空", c.Label())
+		trace.AppendResult(false, "%s 基准日期为空", c.Label())
 		return false
 	}
 	displayValue := fmt.Sprintf("%d|%s", code, date.Format("2006-01-02"))

@@ -23,9 +23,9 @@ RuleForge 是一个 Go 实现的通用规则引擎内核，提供结构化规则
 2. **条件定义同时驱动元数据与求值**：单个条件实现同时提供条件码、名称、输入组件、允许操作符、作用域、值域与取值逻辑；`meta.BuildPage` 直接由同一批描述生成前端配置项，减少配置页与求值逻辑的平行维护。
 3. **注册表启动期强校验**：条件码在 `[0, 128)` 内唯一，数组寻址实现 O(1) 查找；缺少声明条件码、重复条件码、元数据缺失均在构造阶段返回错误并终止。
 4. **多值集合语义**：条件实际值按列表处理并去重，`EQUAL` 要求集合完全相等，`NOT_EQUAL`/`NOT_IN` 要求与期望值不相交，`IN` 要求存在交集，`>`/`≥`/`<`/`≤` 要求全部实际值满足比较。该语义直接适配一个条件对应多个实际编码的场景。
-5. **可配置求值策略与求值追踪**：默认 `FullEvaluation` 对 `AND`/`OR` 两侧子树全部求值；通过 `engine.WithEvaluationMode(engine.ShortCircuitEvaluation)` 可切换为短路求值，被跳过的右侧分支记录 `右侧分支短路跳过`。追踪记录带缩进层级，通过 `Trace.AppendResult` 输出 `✓`/`✗` 结论标记，可直接作为失败明细持久化用于线上排查。
+5. **可配置求值策略与树形追踪**：默认 `FullEvaluation` 对 `AND`/`OR` 两侧子树全部求值；通过 `engine.WithEvaluationMode(engine.ShortCircuitEvaluation)` 可切换为短路求值，被跳过的右侧分支记录 `右侧分支短路跳过`。追踪以树形结构输出，节点行首标注 `✓`/`✗`，逻辑节点显示 `AND`/`OR` 并展开子树，可直接作为失败明细持久化用于线上排查。
 6. **数据源声明与懒加载配合**：条件通过 `RequiredSources` 声明外部数据源，`Registry.RequiredSources`/`Engine.RequiredSources` 按规则引用的条件码汇总依赖集合，调用方只需预取规则实际用到的数据。
-7. **值域与比较策略同源**：枚举校验、追踪记录文案、中文描述与树形输出均读取同一 `ValueDomain` 与 `Comparator`，避免同一比较语义在多个位置重复实现。`BaseCondition[T]` 懒加载值域并保持实例唯一，特殊语义条件可嵌入后实现自定义 `Match`。
+7. **值域与比较策略同源**：枚举校验、追踪文案、中文描述与树形输出均读取同一 `ValueDomain` 与 `Comparator`，避免同一比较语义在多个位置重复实现。`BaseCondition[T]` 懒加载值域并保持实例唯一，特殊语义条件可嵌入后实现自定义 `Match`。
 
 ## 目录结构
 
@@ -35,7 +35,7 @@ ruleforge/
 ├── rule/                      规则协议与数据模型
 │   ├── token.go               TokenKind、Token、Operator、Component、操作符集合、Token 解析方法
 │   ├── context.go             Context 事实容器
-│   ├── trace.go                 Trace 求值追踪与结论标记
+│   ├── trace.go               Trace 树形求值追踪与结论标记
 │   └── node.go                Node 表达式树节点
 ├── condition/                 条件契约与值域比较
 │   ├── condition.go           Descriptor、Condition、Definition、BaseCondition、Source、Scope
@@ -87,16 +87,23 @@ Token 的 JSON 结构为 `{"kind":"condition|operator|value","value":"..."}`。�
 
 ### 求值追踪
 
-`Trace` 按嵌套层级缩进输出求值轨迹，结论行以 `✓`/`✗` 结尾，`AND`/`OR` 两个分支都会记录：
+`Trace` 以树形结构输出求值链路：每个节点行首标注 `✓`/`✗`，逻辑节点显示 `AND`/`OR` 并通过树分支展开子节点，条件节点展示实际值、期望值与判定原因：
 
 ```text
-AND {
-    [标签] 等于 [1]: 实际=[1], 期望=[1] (集合完全相等) ✓
-    [状态] 等于 [2]: 实际=[2], 期望=[2] (集合完全相等) ✓
-} ✓
+✓ AND
+├── ✓ 标签 等于 [1]: 实际=[1], 期望=[1] (集合完全相等)
+└── ✓ 状态 等于 [2]: 实际=[2], 期望=[2] (集合完全相等)
 ```
 
-比较失败时附带原因，例如 `(实际值为空)`、`(存在交集: 1)`、`(4 <= 5)`。规则校验失败与表达式树构建失败同样写入 `Result.Trace`。短路模式下，`AND` 左分支为假或 `OR` 左分支为真时，右侧分支记录 `右侧分支短路跳过`。
+逻辑节点通过 `Trace.BeginGroup`/`EndGroup` 组织子树，条件实现通过 `Trace.AppendResult` 记录叶子结论。比较失败时附带原因，例如 `(实际值为空)`、`(存在交集: 1)`、`(4 <= 5)`。规则校验失败与表达式树构建失败同样写入 `Result.Trace`。
+
+短路模式下，`AND` 左分支为假或 `OR` 左分支为真时，右侧分支以树节点形式记录 `右侧分支短路跳过`：
+
+```text
+✓ OR
+├── ✓ 状态 等于 [2]: 实际=[2], 期望=[2] (集合完全相等)
+└── 右侧分支短路跳过
+```
 
 ## 快速开始
 
@@ -142,7 +149,7 @@ tokens := []rule.Token{
 }
 result := eng.Match(tokens, rule.NewContext().Set("levels", []int{2}))
 // result.Matched == true
-// result.Trace == "[等级] 等于 [2]: 实际=[2], 期望=[2] (集合完全相等) ✓\n"
+// result.Trace == "✓ 等级 等于 [2]: 实际=[2], 期望=[2] (集合完全相等)\n"
 description := render.Describe(eng, tokens) // "等级 = '高级'"
 ```
 

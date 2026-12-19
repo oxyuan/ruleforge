@@ -43,10 +43,9 @@ func TestShortCircuitEvaluationSkipsRedundantRightBranch(t *testing.T) {
 	if !orResult.Matched {
 		t.Fatalf("左分支为真时 OR 应匹配: %s", orResult.Trace)
 	}
-	wantOrTrace := "OR {\n" +
-		"    [状态] 等于 [2]: 实际=[2], 期望=[2] (集合完全相等) ✓\n" +
-		"    右侧分支短路跳过\n" +
-		"} ✓\n"
+	wantOrTrace := "✓ OR\n" +
+		"├── ✓ 状态 等于 [2]: 实际=[2], 期望=[2] (集合完全相等)\n" +
+		"└── 右侧分支短路跳过\n"
 	if orResult.Trace != wantOrTrace {
 		t.Fatalf("短路 OR 追踪不符合预期:\ngot:\n%s\nwant:\n%s", orResult.Trace, wantOrTrace)
 	}
@@ -59,10 +58,9 @@ func TestShortCircuitEvaluationSkipsRedundantRightBranch(t *testing.T) {
 	if andResult.Matched {
 		t.Fatalf("左分支为假时 AND 不应匹配: %s", andResult.Trace)
 	}
-	wantAndTrace := "AND {\n" +
-		"    [标签] 等于 [1]: 实际=[], 期望=[1] (实际值为空或数量不匹配) ✗\n" +
-		"    右侧分支短路跳过\n" +
-		"} ✗\n"
+	wantAndTrace := "✗ AND\n" +
+		"├── ✗ 标签 等于 [1]: 实际=[], 期望=[1] (实际值为空或数量不匹配)\n" +
+		"└── 右侧分支短路跳过\n"
 	if andResult.Trace != wantAndTrace {
 		t.Fatalf("短路 AND 追踪不符合预期:\ngot:\n%s\nwant:\n%s", andResult.Trace, wantAndTrace)
 	}
@@ -79,7 +77,7 @@ func TestShortCircuitEvaluationEvaluatesNecessaryRightBranch(t *testing.T) {
 	if !orResult.Matched {
 		t.Fatalf("左分支为假时 OR 应继续求值右分支: %s", orResult.Trace)
 	}
-	if !strings.Contains(orResult.Trace, "[标签]") || strings.Contains(orResult.Trace, "短路跳过") {
+	if !strings.Contains(orResult.Trace, "标签") || strings.Contains(orResult.Trace, "短路跳过") {
 		t.Fatalf("OR 右分支应被执行: %s", orResult.Trace)
 	}
 
@@ -91,7 +89,7 @@ func TestShortCircuitEvaluationEvaluatesNecessaryRightBranch(t *testing.T) {
 	if !andResult.Matched {
 		t.Fatalf("左分支为真时 AND 应继续求值右分支: %s", andResult.Trace)
 	}
-	if !strings.Contains(andResult.Trace, "[状态]") || strings.Contains(andResult.Trace, "短路跳过") {
+	if !strings.Contains(andResult.Trace, "状态") || strings.Contains(andResult.Trace, "短路跳过") {
 		t.Fatalf("AND 右分支应被执行: %s", andResult.Trace)
 	}
 }
@@ -116,10 +114,10 @@ func TestShortCircuitEvaluationAppliesToNestedNodes(t *testing.T) {
 	if !result.Matched {
 		t.Fatalf("嵌套短路求值结果不正确: %s", result.Trace)
 	}
-	if strings.Contains(result.Trace, "[状态]") {
+	if strings.Contains(result.Trace, "状态") {
 		t.Fatalf("内层 AND 短路后不应求值状态分支: %s", result.Trace)
 	}
-	if !strings.Contains(result.Trace, "[优先级]") {
+	if !strings.Contains(result.Trace, "优先级") {
 		t.Fatalf("外层 OR 应继续求值右分支: %s", result.Trace)
 	}
 }
