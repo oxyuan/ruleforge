@@ -134,6 +134,13 @@ func TestValidateGroupsRejectsInvalidGroups(t *testing.T) {
 			wantErr: "操作符无效",
 		},
 		{
+			name: "条件不支持的操作符",
+			groups: []engine.Group{{Clauses: []engine.Clause{
+				{Code: testkit.CodeScore, Operator: rule.OpNotEqual, Value: "1"},
+			}}},
+			wantErr: "操作符无效",
+		},
+		{
 			name: "无效枚举值",
 			groups: []engine.Group{{Clauses: []engine.Clause{
 				{Code: testkit.CodeTag, Operator: rule.OpEqual, Value: "99"},

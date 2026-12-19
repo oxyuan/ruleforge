@@ -72,12 +72,9 @@ func (e *Engine) Match(tokens []rule.Token, ctx *rule.Context) Result {
 	if len(tokens) == 0 || ctx == nil {
 		return Result{}
 	}
-	if err := e.Validate(tokens); err != nil {
+	node, err := e.parse(tokens)
+	if err != nil {
 		return Result{Matched: false, Trace: fmt.Sprintf("规则校验失败: %s\n", err.Error())}
-	}
-	node := buildTree(tokens)
-	if node == nil {
-		return Result{Matched: false, Trace: "表达式树构建失败\n"}
 	}
 	trace := rule.NewTrace()
 	matched := e.Evaluate(node, ctx, trace)

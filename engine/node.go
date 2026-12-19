@@ -2,7 +2,9 @@ package engine
 
 import (
 	"fmt"
+	"strings"
 
+	"ruleforge/condition"
 	"ruleforge/rule"
 )
 
@@ -10,100 +12,201 @@ func (e *Engine) Compile(tokens []rule.Token) (*rule.Node, error) {
 	if len(tokens) == 0 {
 		return nil, fmt.Errorf("规则 Token 列表为空")
 	}
-	if err := e.Validate(tokens); err != nil {
+	return e.parse(tokens)
+}
+
+type tokenParser struct {
+	engine *Engine
+	tokens []rule.Token
+	pos    int
+}
+
+func (e *Engine) parse(tokens []rule.Token) (*rule.Node, error) {
+	if len(tokens) == 0 {
+		return nil, fmt.Errorf("规则 Token 列表为空")
+	}
+	parser := &tokenParser{engine: e, tokens: tokens}
+	node, err := parser.parseExpression()
+	if err != nil {
 		return nil, err
 	}
-	node := buildTree(tokens)
-	if node == nil {
-		return nil, fmt.Errorf("表达式树为空")
+	if parser.pos < len(parser.tokens) {
+		return nil, parser.trailingError(parser.tokens[parser.pos])
 	}
 	return node, nil
 }
 
-func buildTree(tokens []rule.Token) *rule.Node {
-	if len(tokens) == 0 {
-		return nil
+func (p *tokenParser) parseExpression() (*rule.Node, error) {
+	left, err := p.parseTerm()
+	if err != nil {
+		return nil, err
 	}
-	nodeStack := make([]*rule.Node, 0)
-	operatorStack := make([]rule.Operator, 0)
+	for p.pos < len(p.tokens) {
+		token := p.tokens[p.pos]
+		if token.Kind != rule.KindOperator {
+			break
+		}
+		op, ok := token.Operator()
+		if !ok || !op.IsLogical() {
+			break
+		}
+		p.pos++
+		if p.pos >= len(p.tokens) {
+			return nil, fmt.Errorf("逻辑操作符后不能为空")
+		}
+		if err := p.requireTermStart("逻辑操作符后必须为条件或左括号"); err != nil {
+			return nil, err
+		}
+		right, err := p.parseTerm()
+		if err != nil {
+			return nil, err
+		}
+		left = &rule.Node{Kind: rule.KindOperator, Operator: op, Left: left, Right: right}
+	}
+	return left, nil
+}
 
-	for i := 0; i < len(tokens); i++ {
-		token := tokens[i]
-		switch token.Kind {
-		case rule.KindCondition:
-			code, ok := token.ConditionCode()
-			if !ok {
-				continue
-			}
-			conditionNode := &rule.Node{Kind: rule.KindCondition, Code: code}
-			if i+1 < len(tokens) && tokens[i+1].Kind == rule.KindOperator {
-				op, ok := tokens[i+1].Operator()
-				if ok && op.IsComparison() {
-					if i+2 < len(tokens) && tokens[i+2].Kind == rule.KindValue {
-						valueNode := &rule.Node{Kind: rule.KindValue, Value: tokens[i+2].Value}
-						comparisonNode := &rule.Node{Kind: rule.KindOperator, Operator: op, Left: conditionNode, Right: valueNode}
-						nodeStack = append(nodeStack, comparisonNode)
-						i += 2
-						continue
-					}
-					continue
-				}
-				nodeStack = append(nodeStack, conditionNode)
-			} else {
-				nodeStack = append(nodeStack, conditionNode)
-			}
+func (p *tokenParser) parseTerm() (*rule.Node, error) {
+	token := p.tokens[p.pos]
+	switch token.Kind {
+	case rule.KindCondition:
+		return p.parseComparison()
+	case rule.KindOperator:
+		op, ok := token.Operator()
+		if !ok {
+			return nil, fmt.Errorf("无效的操作符码: %s", token.Value)
+		}
+		if op == rule.OpLeftParen {
+			return p.parseGroup()
+		}
+		if op == rule.OpRightParen {
+			return nil, fmt.Errorf("括号不匹配: 右括号多余")
+		}
+		if op.IsLogical() {
+			return nil, fmt.Errorf("逻辑操作符前缺少条件")
+		}
+		return nil, fmt.Errorf("比较操作符前缺少条件")
+	case rule.KindValue:
+		return nil, fmt.Errorf("第 %d 个 Token 类型非法: 值缺少前置比较", p.pos+1)
+	default:
+		return nil, fmt.Errorf("第 %d 个 Token 类型非法: %s", p.pos+1, token.Kind)
+	}
+}
 
-		case rule.KindOperator:
-			op, ok := token.Operator()
-			if !ok {
-				continue
-			}
-			if op == rule.OpLeftParen {
-				operatorStack = append(operatorStack, op)
-			} else if op == rule.OpRightParen {
-				for len(operatorStack) > 0 && operatorStack[len(operatorStack)-1] != rule.OpLeftParen {
-					reduceOperator(popOperator(&operatorStack), &nodeStack)
-				}
-				if len(operatorStack) > 0 {
-					operatorStack = operatorStack[:len(operatorStack)-1]
-				}
-			} else if op.IsLogical() {
-				for len(operatorStack) > 0 && operatorStack[len(operatorStack)-1] != rule.OpLeftParen {
-					reduceOperator(popOperator(&operatorStack), &nodeStack)
-				}
-				operatorStack = append(operatorStack, op)
+func (p *tokenParser) parseGroup() (*rule.Node, error) {
+	p.pos++
+	if p.pos >= len(p.tokens) {
+		return nil, fmt.Errorf("括号不匹配: 左括号未闭合")
+	}
+	if err := p.requireTermStart("左括号后必须为条件或左括号"); err != nil {
+		return nil, err
+	}
+	node, err := p.parseExpression()
+	if err != nil {
+		return nil, err
+	}
+	if p.pos >= len(p.tokens) {
+		return nil, fmt.Errorf("括号不匹配: 左括号未闭合")
+	}
+	closeToken := p.tokens[p.pos]
+	closeOp, ok := closeToken.Operator()
+	if closeToken.Kind != rule.KindOperator || !ok || closeOp != rule.OpRightParen {
+		return nil, fmt.Errorf("括号不匹配: 缺少右括号")
+	}
+	p.pos++
+	return node, nil
+}
+
+func (p *tokenParser) parseComparison() (*rule.Node, error) {
+	conditionToken := p.tokens[p.pos]
+	code, ok := conditionToken.ConditionCode()
+	if !ok {
+		return nil, fmt.Errorf("无效的条件码: %s", conditionToken.Value)
+	}
+	cond, err := p.engine.registry.Lookup(code)
+	if err != nil {
+		return nil, fmt.Errorf("无效的条件码: %s", conditionToken.Value)
+	}
+	p.pos++
+	if p.pos >= len(p.tokens) || p.tokens[p.pos].Kind != rule.KindOperator {
+		return nil, fmt.Errorf("条件后必须跟随操作符")
+	}
+	operatorToken := p.tokens[p.pos]
+	op, ok := operatorToken.Operator()
+	if !ok {
+		return nil, fmt.Errorf("无效的操作符码: %s", operatorToken.Value)
+	}
+	if !op.IsComparison() {
+		return nil, fmt.Errorf("条件后必须跟随比较操作符")
+	}
+	if !operatorAllowed(cond, op) {
+		return nil, fmt.Errorf("条件“%s”不支持操作符: %s", cond.Label(), op.Label())
+	}
+	p.pos++
+	if p.pos >= len(p.tokens) || p.tokens[p.pos].Kind != rule.KindValue {
+		return nil, fmt.Errorf("比较操作符后必须跟随值")
+	}
+	valueToken := p.tokens[p.pos]
+	if err := ValidateValue(cond, valueToken.Value); err != nil {
+		return nil, err
+	}
+	if op.IsScalarComparison() && strings.Contains(valueToken.Value, ",") {
+		return nil, fmt.Errorf("单值比较操作符后不允许配置多个值")
+	}
+	p.pos++
+	return &rule.Node{
+		Kind:     rule.KindOperator,
+		Operator: op,
+		Left:     &rule.Node{Kind: rule.KindCondition, Code: code},
+		Right:    &rule.Node{Kind: rule.KindValue, Value: valueToken.Value},
+	}, nil
+}
+
+func (p *tokenParser) requireTermStart(message string) error {
+	token := p.tokens[p.pos]
+	switch token.Kind {
+	case rule.KindCondition:
+		return nil
+	case rule.KindOperator:
+		op, ok := token.Operator()
+		if !ok {
+			return fmt.Errorf("无效的操作符码: %s", token.Value)
+		}
+		if op == rule.OpLeftParen {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s", message)
+}
+
+func (p *tokenParser) trailingError(token rule.Token) error {
+	if token.Kind == rule.KindOperator {
+		op, ok := token.Operator()
+		if !ok {
+			return fmt.Errorf("无效的操作符码: %s", token.Value)
+		}
+		if op == rule.OpRightParen {
+			return fmt.Errorf("括号不匹配: 右括号多余")
+		}
+	}
+	if p.pos > 0 {
+		previous := p.tokens[p.pos-1]
+		if previous.Kind == rule.KindOperator {
+			if prevOp, ok := previous.Operator(); ok && prevOp == rule.OpRightParen {
+				return fmt.Errorf("右括号后只能跟随逻辑操作符或右括号")
 			}
 		}
 	}
-
-	for len(operatorStack) > 0 {
-		reduceOperator(popOperator(&operatorStack), &nodeStack)
-	}
-
-	if len(nodeStack) == 0 {
-		return nil
-	}
-	return nodeStack[len(nodeStack)-1]
+	return fmt.Errorf("第 %d 个 Token 缺少逻辑操作符", p.pos+1)
 }
 
-func reduceOperator(op rule.Operator, nodeStack *[]*rule.Node) {
-	if !op.IsLogical() {
-		return
+func operatorAllowed(cond condition.Condition, op rule.Operator) bool {
+	for _, candidate := range cond.Operators() {
+		if candidate == op {
+			return true
+		}
 	}
-	if len(*nodeStack) >= 2 {
-		right := (*nodeStack)[len(*nodeStack)-1]
-		left := (*nodeStack)[len(*nodeStack)-2]
-		*nodeStack = (*nodeStack)[:len(*nodeStack)-2]
-		combined := &rule.Node{Kind: rule.KindOperator, Operator: op, Left: left, Right: right}
-		*nodeStack = append(*nodeStack, combined)
-	}
-}
-
-func popOperator(stack *[]rule.Operator) rule.Operator {
-	last := len(*stack) - 1
-	op := (*stack)[last]
-	*stack = (*stack)[:last]
-	return op
+	return false
 }
 
 func (e *Engine) Tokens(node *rule.Node) []rule.Token {

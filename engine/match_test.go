@@ -358,8 +358,8 @@ func TestMatchRejectsInvalidRulesAndContexts(t *testing.T) {
 		rule.NewConditionToken(testkit.CodeStatus), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("2"),
 	}
 	bareResult := eng.Match(bareConditionTokens, rule.NewContext().Set("statuses", []int{2}))
-	if bareResult.Matched || !strings.Contains(bareResult.Trace, "非操作符节点") {
-		t.Fatalf("缺少比较的裸条件应不匹配并写入追踪: %+v", bareResult)
+	if bareResult.Matched || !strings.Contains(bareResult.Trace, "条件后必须跟随比较操作符") {
+		t.Fatalf("缺少比较的裸条件应校验失败: %+v", bareResult)
 	}
 
 	trace := rule.NewTrace()

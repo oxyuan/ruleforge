@@ -93,12 +93,12 @@ func TestCompileErrorsAndEmptyTree(t *testing.T) {
 	if _, err := eng.Compile([]rule.Token{rule.NewConditionToken(testkit.CodeTag), rule.NewValueToken("1")}); err == nil {
 		t.Fatal("非法规则编译应报错")
 	}
-	if _, err := eng.Compile([]rule.Token{rule.NewValueToken("1")}); err == nil || !strings.Contains(err.Error(), "表达式树为空") {
-		t.Fatalf("无法建树时应报错: %v", err)
+	if _, err := eng.Compile([]rule.Token{rule.NewValueToken("1")}); err == nil || !strings.Contains(err.Error(), "第 1 个 Token 类型非法") {
+		t.Fatalf("孤立值 Token 应报错: %v", err)
 	}
 	result := eng.Match([]rule.Token{rule.NewValueToken("1")}, rule.NewContext())
-	if result.Matched || !strings.Contains(result.Trace, "表达式树构建失败") {
-		t.Fatalf("无法建树时应返回表达式树构建失败追踪: %+v", result)
+	if result.Matched || !strings.Contains(result.Trace, "规则校验失败") {
+		t.Fatalf("孤立值 Token 应返回规则校验失败追踪: %+v", result)
 	}
 }
 

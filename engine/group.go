@@ -61,6 +61,9 @@ func (e *Engine) ValidateGroups(groups []Group) error {
 			if !clause.Operator.IsComparison() {
 				return fmt.Errorf("第 %d 个规则组的第 %d 个操作符无效: %d", i+1, j+1, clause.Operator.Code())
 			}
+			if !operatorAllowed(cond, clause.Operator) {
+				return fmt.Errorf("第 %d 个规则组的第 %d 个操作符无效: 条件“%s”不支持 %s", i+1, j+1, cond.Label(), clause.Operator.Label())
+			}
 			if err := ValidateValue(cond, clause.Value); err != nil {
 				return fmt.Errorf("第 %d 个规则组的第 %d 个条件校验失败: %s", i+1, j+1, err.Error())
 			}

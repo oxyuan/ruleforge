@@ -214,6 +214,124 @@ func TestValidateRejectsInvalidRules(t *testing.T) {
 	}
 }
 
+func TestValidateRejectsStructuralAmbiguities(t *testing.T) {
+	eng := newTestEngine(t)
+
+	tests := []struct {
+		name    string
+		tokens  []rule.Token
+		wantErr string
+	}{
+		{
+			name: "缺少逻辑操作符的比较",
+			tokens: []rule.Token{
+				rule.NewConditionToken(testkit.CodeTag), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("1"),
+				rule.NewConditionToken(testkit.CodeStatus), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("2"),
+			},
+			wantErr: "缺少逻辑操作符",
+		},
+		{
+			name: "比较后出现多余值",
+			tokens: []rule.Token{
+				rule.NewConditionToken(testkit.CodeTag), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("1"),
+				rule.NewValueToken("2"),
+			},
+			wantErr: "缺少逻辑操作符",
+		},
+		{
+			name: "条件后直接跟随左括号",
+			tokens: []rule.Token{
+				rule.NewConditionToken(testkit.CodeTag),
+				rule.NewOperatorToken(rule.OpLeftParen),
+				rule.NewConditionToken(testkit.CodeTag), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("1"),
+				rule.NewOperatorToken(rule.OpRightParen),
+			},
+			wantErr: "条件后必须跟随比较操作符",
+		},
+		{
+			name:    "条件使用未声明操作符",
+			tokens:  testkit.ComparisonTokens(testkit.CodeTag, rule.OpGreaterThan, "1"),
+			wantErr: "条件“标签”不支持操作符: 大于",
+		},
+		{
+			name: "右括号后多余右括号",
+			tokens: []rule.Token{
+				rule.NewOperatorToken(rule.OpLeftParen),
+				rule.NewConditionToken(testkit.CodeTag), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("1"),
+				rule.NewOperatorToken(rule.OpRightParen),
+				rule.NewOperatorToken(rule.OpRightParen),
+			},
+			wantErr: "括号不匹配: 右括号多余",
+		},
+		{
+			name: "空括号",
+			tokens: []rule.Token{
+				rule.NewOperatorToken(rule.OpLeftParen),
+				rule.NewOperatorToken(rule.OpRightParen),
+			},
+			wantErr: "左括号后必须为条件或左括号",
+		},
+		{
+			name: "缺少左括号内容",
+			tokens: []rule.Token{
+				rule.NewOperatorToken(rule.OpLeftParen),
+				rule.NewConditionToken(testkit.CodeTag), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("1"),
+			},
+			wantErr: "括号不匹配: 左括号未闭合",
+		},
+		{
+			name: "左括号内缺少右括号",
+			tokens: []rule.Token{
+				rule.NewOperatorToken(rule.OpLeftParen),
+				rule.NewConditionToken(testkit.CodeTag), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("1"),
+				rule.NewConditionToken(testkit.CodeStatus), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("2"),
+			},
+			wantErr: "括号不匹配: 缺少右括号",
+		},
+		{
+			name: "逻辑操作符位于开头",
+			tokens: []rule.Token{
+				rule.NewOperatorToken(rule.OpAnd),
+				rule.NewConditionToken(testkit.CodeTag), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("1"),
+			},
+			wantErr: "逻辑操作符前缺少条件",
+		},
+		{
+			name:    "比较操作符位于开头",
+			tokens:  []rule.Token{rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("1")},
+			wantErr: "比较操作符前缺少条件",
+		},
+		{
+			name: "顶层出现多余比较操作符",
+			tokens: []rule.Token{
+				rule.NewConditionToken(testkit.CodeTag), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("1"),
+				rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("2"),
+			},
+			wantErr: "缺少逻辑操作符",
+		},
+		{
+			name: "逻辑操作符后紧跟比较操作符",
+			tokens: []rule.Token{
+				rule.NewConditionToken(testkit.CodeTag), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("1"),
+				rule.NewOperatorToken(rule.OpAnd), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("2"),
+			},
+			wantErr: "逻辑操作符后必须为条件或左括号",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := eng.Validate(test.tokens)
+			if err == nil {
+				t.Fatalf("期望校验失败: %s", test.wantErr)
+			}
+			if !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("错误信息应包含 %q, 实际: %v", test.wantErr, err)
+			}
+		})
+	}
+}
+
 func TestValidateValue(t *testing.T) {
 	eng := newTestEngine(t)
 	tag, _ := eng.Registry().Lookup(testkit.CodeTag)
