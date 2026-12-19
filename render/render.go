@@ -1,12 +1,18 @@
 package render
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 
 	"ruleforge/condition"
 	"ruleforge/engine"
 	"ruleforge/rule"
 )
+
+const MaxExpandedBranches = 1024
+
+var ErrTooManyBranches = errors.New("OR 展开分支数量超出上限")
 
 type AnnotatedToken struct {
 	rule.Token
@@ -80,11 +86,8 @@ func formatValue(cond condition.Condition, value string, containment bool) strin
 		}
 		for i, raw := range values {
 			label := raw
-			for _, option := range options {
-				if option.Value == raw {
-					label = option.Label
-					break
-				}
+			if optionLabel, ok := lookupOptionLabel(options, raw); ok {
+				label = optionLabel
 			}
 			description.WriteString("'")
 			description.WriteString(label)
@@ -102,6 +105,16 @@ func formatValue(cond condition.Condition, value string, containment bool) strin
 		return "('" + value + "')"
 	}
 	return "'" + value + "'"
+}
+
+func lookupOptionLabel(options []condition.Option, raw string) (string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	for _, option := range options {
+		if option.Value == trimmed {
+			return option.Label, true
+		}
+	}
+	return "", false
 }
 
 func Annotate(eng *engine.Engine, tokens []rule.Token) []AnnotatedToken {
@@ -149,11 +162,8 @@ func labelOf(eng *engine.Engine, tokens []rule.Token, token rule.Token, index in
 				labels := make([]string, len(values))
 				for j, raw := range values {
 					label := raw
-					for _, option := range options {
-						if option.Value == raw {
-							label = option.Label
-							break
-						}
+					if optionLabel, ok := lookupOptionLabel(options, raw); ok {
+						label = optionLabel
 					}
 					labels[j] = label
 				}
@@ -165,18 +175,18 @@ func labelOf(eng *engine.Engine, tokens []rule.Token, token rule.Token, index in
 	return ""
 }
 
-func Expand(eng *engine.Engine, tokens []rule.Token) []string {
+func Expand(eng *engine.Engine, tokens []rule.Token) ([]string, error) {
 	if len(tokens) == 0 {
-		return []string{}
-	}
-	if err := eng.Validate(tokens); err != nil {
-		return []string{}
+		return []string{}, nil
 	}
 	node, err := eng.Compile(tokens)
 	if err != nil {
-		return []string{}
+		return nil, err
 	}
-	paths := orBranches(node)
+	paths, err := orBranches(node)
+	if err != nil {
+		return nil, err
+	}
 	expressions := make([]string, 0, len(paths))
 	for _, path := range paths {
 		description := Describe(eng, path)
@@ -184,21 +194,42 @@ func Expand(eng *engine.Engine, tokens []rule.Token) []string {
 			expressions = append(expressions, description)
 		}
 	}
-	return expressions
+	return expressions, nil
 }
 
-func orBranches(node *rule.Node) [][]rule.Token {
+func orBranches(node *rule.Node) ([][]rule.Token, error) {
 	if node == nil {
-		return [][]rule.Token{{}}
+		return [][]rule.Token{{}}, nil
 	}
 	if node.Kind == rule.KindOperator && node.Operator == rule.OpOr {
-		paths := orBranches(node.Left)
-		paths = append(paths, orBranches(node.Right)...)
-		return paths
+		leftPaths, err := orBranches(node.Left)
+		if err != nil {
+			return nil, err
+		}
+		rightPaths, err := orBranches(node.Right)
+		if err != nil {
+			return nil, err
+		}
+		if len(leftPaths) > MaxExpandedBranches-len(rightPaths) {
+			return nil, tooManyBranchesError()
+		}
+		paths := make([][]rule.Token, 0, len(leftPaths)+len(rightPaths))
+		paths = append(paths, leftPaths...)
+		paths = append(paths, rightPaths...)
+		return paths, nil
 	}
 	if node.Kind == rule.KindOperator && node.Operator == rule.OpAnd {
-		leftPaths := orBranches(node.Left)
-		rightPaths := orBranches(node.Right)
+		leftPaths, err := orBranches(node.Left)
+		if err != nil {
+			return nil, err
+		}
+		rightPaths, err := orBranches(node.Right)
+		if err != nil {
+			return nil, err
+		}
+		if len(leftPaths) > MaxExpandedBranches/len(rightPaths) {
+			return nil, tooManyBranchesError()
+		}
 		paths := make([][]rule.Token, 0, len(leftPaths)*len(rightPaths))
 		for _, left := range leftPaths {
 			for _, right := range rightPaths {
@@ -211,7 +242,7 @@ func orBranches(node *rule.Node) [][]rule.Token {
 				paths = append(paths, combined)
 			}
 		}
-		return paths
+		return paths, nil
 	}
 	if node.Kind == rule.KindOperator && node.Left != nil && node.Left.Kind == rule.KindCondition &&
 		node.Right != nil && node.Right.Kind == rule.KindValue {
@@ -219,25 +250,26 @@ func orBranches(node *rule.Node) [][]rule.Token {
 			rule.NewConditionToken(node.Left.Code),
 			rule.NewOperatorToken(node.Operator),
 			rule.NewValueToken(node.Right.Value),
-		}}
+		}}, nil
 	}
-	return [][]rule.Token{{}}
+	return [][]rule.Token{{}}, nil
 }
 
-func Tree(eng *engine.Engine, tokens []rule.Token) string {
+func tooManyBranchesError() error {
+	return fmt.Errorf("%w: 上限 %d", ErrTooManyBranches, MaxExpandedBranches)
+}
+
+func Tree(eng *engine.Engine, tokens []rule.Token) (string, error) {
 	if len(tokens) == 0 {
-		return ""
-	}
-	if err := eng.Validate(tokens); err != nil {
-		return ""
+		return "", nil
 	}
 	node, err := eng.Compile(tokens)
 	if err != nil {
-		return ""
+		return "", err
 	}
 	var builder strings.Builder
 	writeTree(node, eng, &builder, "", true, true)
-	return builder.String()
+	return builder.String(), nil
 }
 
 func writeTree(node *rule.Node, eng *engine.Engine, builder *strings.Builder, prefix string, isLastChild, isRoot bool) {

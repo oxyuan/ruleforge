@@ -28,7 +28,10 @@ func TestConnectors(t *testing.T) {
 func TestConfigsFollowRegistryOrder(t *testing.T) {
 	reg := testkit.Registry()
 
-	configs := meta.Configs(reg, []int{testkit.CodeOccurredAt, testkit.CodeTag, testkit.CodeAvailability, testkit.CodeScore})
+	configs, err := meta.Configs(reg, []int{testkit.CodeOccurredAt, testkit.CodeTag, testkit.CodeAvailability, testkit.CodeScore})
+	if err != nil {
+		t.Fatalf("读取条件元数据失败: %v", err)
+	}
 	if len(configs) != 4 {
 		t.Fatalf("元数据数量不正确: %d", len(configs))
 	}
@@ -97,17 +100,23 @@ func TestConfigsFollowRegistryOrder(t *testing.T) {
 		t.Fatalf("日期值域应输出非 nil 空数组: %#v", occurredAtConfig.Chain[1].Enums)
 	}
 
-	if got := meta.Configs(reg, nil); got == nil || len(got) != 0 {
-		t.Fatalf("空条件码应返回空数组: %#v", got)
+	if got, err := meta.Configs(reg, nil); err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("空条件码应返回空数组: %#v %v", got, err)
 	}
-	if got := meta.Configs(reg, []int{999}); len(got) != 0 {
-		t.Fatalf("未注册条件码不应输出元数据: %v", got)
+	if got, err := meta.Configs(reg, []int{999}); err == nil || len(got) != 0 || !strings.Contains(err.Error(), "条件码未注册") {
+		t.Fatalf("未注册条件码应返回错误: %v %v", got, err)
+	}
+	if got, err := meta.Configs(nil, []int{testkit.CodeTag}); err == nil || len(got) != 0 || !strings.Contains(err.Error(), "注册表不能为空") {
+		t.Fatalf("空注册表应返回错误: %v %v", got, err)
 	}
 }
 
 func TestMetaPageJSON(t *testing.T) {
 	reg := testkit.Registry()
-	page := meta.BuildPage(reg, []int{testkit.CodeTag, testkit.CodeScore})
+	page, err := meta.BuildPage(reg, []int{testkit.CodeTag, testkit.CodeScore})
+	if err != nil {
+		t.Fatalf("构建配置页失败: %v", err)
+	}
 	if len(page.Connectors) != 4 || len(page.Configs) != 2 {
 		t.Fatalf("配置页元数据不完整: %+v", page)
 	}
@@ -130,5 +139,8 @@ func TestMetaPageJSON(t *testing.T) {
 	}
 	if !reflect.DeepEqual(decoded, page) {
 		t.Fatalf("配置页 JSON 往返不一致:\ngot:  %+v\nwant: %+v", decoded, page)
+	}
+	if bad, err := meta.BuildPage(reg, []int{999}); err == nil || len(bad.Configs) != 0 || len(bad.Connectors) != 0 {
+		t.Fatalf("非法条件码构建配置页应返回错误: %+v %v", bad, err)
 	}
 }

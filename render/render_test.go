@@ -1,7 +1,9 @@
 package render_test
 
 import (
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"ruleforge/engine"
@@ -138,14 +140,21 @@ func TestExpandOrBranches(t *testing.T) {
 		testkit.ComparisonTokens(testkit.CodeTag, rule.OpEqual, "1"),
 		testkit.ComparisonTokens(testkit.CodeTag, rule.OpEqual, "8"),
 	)
-	if got := render.Expand(eng, simpleOr); !reflect.DeepEqual(got, []string{
+	got, err := render.Expand(eng, simpleOr)
+	if err != nil {
+		t.Fatalf("简单 OR 展开失败: %v", err)
+	}
+	if !reflect.DeepEqual(got, []string{
 		"标签 = '常规'",
 		"标签 = '归档'",
 	}) {
 		t.Fatalf("简单 OR 展开不正确: %v", got)
 	}
 
-	complex := render.Expand(eng, testkit.InnerComplexTokens())
+	complex, err := render.Expand(eng, testkit.InnerComplexTokens())
+	if err != nil {
+		t.Fatalf("复合规则展开失败: %v", err)
+	}
 	if !reflect.DeepEqual(complex, []string{
 		"标签 = '常规' && 优先级 not in ('中'、'高')",
 		"标签 = '常规' && 状态 = '已完成'",
@@ -166,7 +175,11 @@ func TestExpandOrBranches(t *testing.T) {
 		rule.NewConditionToken(testkit.CodeStatus), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("2"),
 		rule.NewOperatorToken(rule.OpRightParen),
 	}
-	if got := render.Expand(eng, nested); !reflect.DeepEqual(got, []string{
+	got, err = render.Expand(eng, nested)
+	if err != nil {
+		t.Fatalf("嵌套 OR 展开失败: %v", err)
+	}
+	if !reflect.DeepEqual(got, []string{
 		"标签 = '常规' && 状态 = '待处理'",
 		"标签 = '常规' && 状态 = '已完成'",
 		"标签 = '归档' && 状态 = '待处理'",
@@ -175,16 +188,66 @@ func TestExpandOrBranches(t *testing.T) {
 		t.Fatalf("嵌套 OR 展开不正确: %v", got)
 	}
 
-	pureAnd := render.Expand(eng, testkit.EdgeParenthesisTokens())
+	pureAnd, err := render.Expand(eng, testkit.EdgeParenthesisTokens())
+	if err != nil {
+		t.Fatalf("纯 AND 展开失败: %v", err)
+	}
 	if !reflect.DeepEqual(pureAnd, []string{"优先级 = '紧急' && 发生时间 ≤ '2023-01-01'"}) {
 		t.Fatalf("纯 AND 展开不正确: %v", pureAnd)
 	}
 
-	if got := render.Expand(eng, nil); len(got) != 0 {
-		t.Fatalf("空规则展开应为空: %v", got)
+	if got, err := render.Expand(eng, nil); err != nil || len(got) != 0 {
+		t.Fatalf("空规则展开应为空: %v %v", got, err)
 	}
-	if got := render.Expand(eng, []rule.Token{rule.NewConditionToken(testkit.CodeTag), rule.NewValueToken("1")}); len(got) != 0 {
-		t.Fatalf("非法规则展开应为空: %v", got)
+	if got, err := render.Expand(eng, []rule.Token{rule.NewConditionToken(testkit.CodeTag), rule.NewValueToken("1")}); err == nil || len(got) != 0 {
+		t.Fatalf("非法规则展开应返回错误: %v %v", got, err)
+	}
+}
+
+func TestExpandPreservesOptionNormalization(t *testing.T) {
+	eng := newTestEngine(t)
+	tokens := testkit.ComparisonTokens(testkit.CodeTag, rule.OpIn, "1, 8")
+	want := "标签 in ('常规'、'归档')"
+	if got := render.Describe(eng, tokens); got != want {
+		t.Fatalf("带空白枚举值描述不正确: got %q want %q", got, want)
+	}
+	annotated := render.Annotate(eng, tokens)
+	if annotated[2].Label != "常规、归档" {
+		t.Fatalf("带空白枚举值标注不正确: %q", annotated[2].Label)
+	}
+	expanded, err := render.Expand(eng, tokens)
+	if err != nil || !reflect.DeepEqual(expanded, []string{want}) {
+		t.Fatalf("带空白枚举值展开不正确: %v %v", expanded, err)
+	}
+}
+
+func TestExpandRejectsTooManyBranches(t *testing.T) {
+	eng := newTestEngine(t)
+	build := func(groups int) []rule.Token {
+		tokens := make([]rule.Token, 0)
+		for i := 0; i < groups; i++ {
+			if i > 0 {
+				tokens = append(tokens, rule.NewOperatorToken(rule.OpAnd))
+			}
+			tokens = append(tokens,
+				rule.NewOperatorToken(rule.OpLeftParen),
+				rule.NewConditionToken(testkit.CodeTag), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("1"),
+				rule.NewOperatorToken(rule.OpOr),
+				rule.NewConditionToken(testkit.CodeTag), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("8"),
+				rule.NewOperatorToken(rule.OpRightParen),
+			)
+		}
+		return tokens
+	}
+	if got, err := render.Expand(eng, build(10)); err != nil || len(got) != render.MaxExpandedBranches {
+		t.Fatalf("达到上限的分支数量应允许展开: len=%d err=%v", len(got), err)
+	}
+	got, err := render.Expand(eng, build(11))
+	if !errors.Is(err, render.ErrTooManyBranches) || len(got) != 0 {
+		t.Fatalf("超过上限应返回分支上限错误: got=%d err=%v", len(got), err)
+	}
+	if !strings.Contains(err.Error(), "1024") {
+		t.Fatalf("分支上限错误应包含上限值: %v", err)
 	}
 }
 
@@ -194,8 +257,8 @@ func TestRenderTree(t *testing.T) {
 	wantSimple := "AND\n" +
 		"├── 优先级 = '紧急'\n" +
 		"└── 发生时间 ≤ '2023-01-01'\n"
-	if got := render.Tree(eng, testkit.EdgeParenthesisTokens()); got != wantSimple {
-		t.Fatalf("简单树输出不正确:\ngot:\n%s\nwant:\n%s", got, wantSimple)
+	if got, err := render.Tree(eng, testkit.EdgeParenthesisTokens()); err != nil || got != wantSimple {
+		t.Fatalf("简单树输出不正确: err=%v\ngot:\n%s\nwant:\n%s", err, got, wantSimple)
 	}
 
 	wantComplex := "AND\n" +
@@ -203,20 +266,20 @@ func TestRenderTree(t *testing.T) {
 		"└── OR\n" +
 		"    ├── 优先级 not in ('中'、'高')\n" +
 		"    └── 状态 = '已完成'\n"
-	if got := render.Tree(eng, testkit.InnerComplexTokens()); got != wantComplex {
-		t.Fatalf("复合树输出不正确:\ngot:\n%s\nwant:\n%s", got, wantComplex)
+	if got, err := render.Tree(eng, testkit.InnerComplexTokens()); err != nil || got != wantComplex {
+		t.Fatalf("复合树输出不正确: err=%v\ngot:\n%s\nwant:\n%s", err, got, wantComplex)
 	}
 
-	if got := render.Tree(eng, nil); got != "" {
-		t.Fatalf("空规则表达式树输出应为空: %q", got)
+	if got, err := render.Tree(eng, nil); err != nil || got != "" {
+		t.Fatalf("空规则表达式树输出应为空: %q %v", got, err)
 	}
-	if got := render.Tree(eng, []rule.Token{rule.NewConditionToken(testkit.CodeTag), rule.NewValueToken("1")}); got != "" {
-		t.Fatalf("非法规则表达式树输出应为空: %q", got)
+	if got, err := render.Tree(eng, []rule.Token{rule.NewConditionToken(testkit.CodeTag), rule.NewValueToken("1")}); err == nil || got != "" {
+		t.Fatalf("非法规则表达式树应返回错误: %q %v", got, err)
 	}
-	unknown := render.Tree(eng, []rule.Token{
+	unknown, err := render.Tree(eng, []rule.Token{
 		rule.NewConditionToken(testkit.CodeTag), rule.NewOperatorToken(rule.OpEqual), rule.NewValueToken("1"),
 	})
-	if unknown != "标签 = '常规'\n" {
-		t.Fatalf("单条件树输出不正确: %q", unknown)
+	if err != nil || unknown != "标签 = '常规'\n" {
+		t.Fatalf("单条件树输出不正确: %q %v", unknown, err)
 	}
 }

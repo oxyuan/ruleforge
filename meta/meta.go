@@ -1,6 +1,7 @@
 package meta
 
 import (
+	"fmt"
 	"strconv"
 
 	"ruleforge/condition"
@@ -46,12 +47,18 @@ func Connectors() []Connector {
 	return connectors
 }
 
-func Configs(reg *registry.Registry, codes []int) []Config {
+func Configs(reg *registry.Registry, codes []int) ([]Config, error) {
 	if len(codes) == 0 {
-		return []Config{}
+		return []Config{}, nil
+	}
+	if reg == nil {
+		return nil, fmt.Errorf("注册表不能为空")
 	}
 	codeSet := make(map[int]struct{}, len(codes))
 	for _, code := range codes {
+		if _, err := reg.Lookup(code); err != nil {
+			return nil, fmt.Errorf("条件码未注册: %d", code)
+		}
 		codeSet[code] = struct{}{}
 	}
 	configs := make([]Config, 0)
@@ -61,7 +68,7 @@ func Configs(reg *registry.Registry, codes []int) []Config {
 		}
 		configs = append(configs, configOf(cond))
 	}
-	return configs
+	return configs, nil
 }
 
 func configOf(cond condition.Condition) Config {
@@ -91,9 +98,13 @@ func configOf(cond condition.Condition) Config {
 	}
 }
 
-func BuildPage(reg *registry.Registry, codes []int) Page {
-	return Page{
-		Configs:    Configs(reg, codes),
-		Connectors: Connectors(),
+func BuildPage(reg *registry.Registry, codes []int) (Page, error) {
+	configs, err := Configs(reg, codes)
+	if err != nil {
+		return Page{}, err
 	}
+	return Page{
+		Configs:    configs,
+		Connectors: Connectors(),
+	}, nil
 }
