@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -325,15 +326,17 @@ func TestSpecialConditionSemantics(t *testing.T) {
 func TestMatchRejectsInvalidRulesAndContexts(t *testing.T) {
 	eng := newTestEngine(t)
 
-	if result := eng.Match(nil, rule.NewContext()); result.Matched || result.Trace != "" {
-		t.Fatalf("空规则应返回空结果: %+v", result)
+	emptyRule := eng.Match(nil, rule.NewContext())
+	if emptyRule.Matched || emptyRule.Err == nil || !strings.Contains(emptyRule.Trace, "规则 Token 列表为空") {
+		t.Fatalf("空规则应返回错误结果: %+v", emptyRule)
 	}
-	if result := eng.Match(testkit.ComparisonTokens(testkit.CodeTag, rule.OpEqual, "1"), nil); result.Matched || result.Trace != "" {
-		t.Fatalf("空上下文应返回空结果: %+v", result)
+	emptyContext := eng.Match(testkit.ComparisonTokens(testkit.CodeTag, rule.OpEqual, "1"), nil)
+	if emptyContext.Matched || emptyContext.Err == nil || !strings.Contains(emptyContext.Trace, "匹配上下文不能为空") {
+		t.Fatalf("空上下文应返回错误结果: %+v", emptyContext)
 	}
 
 	invalidCondition := eng.Match(testkit.ComparisonTokens(999, rule.OpEqual, "1"), rule.NewContext())
-	if invalidCondition.Matched || !strings.Contains(invalidCondition.Trace, "规则校验失败") ||
+	if invalidCondition.Matched || invalidCondition.Err == nil || !strings.Contains(invalidCondition.Trace, "规则校验失败") ||
 		!strings.Contains(invalidCondition.Trace, "无效的条件") {
 		t.Fatalf("无效条件码应返回校验失败追踪: %+v", invalidCondition)
 	}
@@ -370,6 +373,67 @@ func TestMatchRejectsInvalidRulesAndContexts(t *testing.T) {
 	node := &rule.Node{Kind: rule.KindOperator, Operator: rule.OpEqual, Left: &rule.Node{Kind: rule.KindCondition, Code: testkit.CodeTag}, Right: &rule.Node{Kind: rule.KindValue, Value: "1"}}
 	if eng.Evaluate(node, nil, trace) || !strings.Contains(trace.String(), "匹配上下文为空") {
 		t.Fatalf("空上下文求值应失败并写入追踪: %s", trace.String())
+	}
+}
+
+func TestMatchNodeAndStructuredTrace(t *testing.T) {
+	eng := newTestEngine(t)
+	tokens := testkit.InnerComplexTokens()
+	node, err := eng.Compile(tokens)
+	if err != nil {
+		t.Fatalf("编译规则失败: %v", err)
+	}
+	context := rule.NewContext().
+		Set("tags", []int{1}).
+		Set("priorities", []int{8}).
+		Set("statuses", []int{2})
+
+	fromTokens := eng.Match(tokens, context)
+	fromNode := eng.MatchNode(node, context)
+	if fromNode.Err != nil || !fromNode.Matched || fromTokens.Err != nil {
+		t.Fatalf("匹配结果不正确: tokens=%+v node=%+v", fromTokens, fromNode)
+	}
+	if fromNode.Trace != fromTokens.Trace {
+		t.Fatalf("已编译节点与 Token 匹配追踪应一致:\ngot:  %s\nwant: %s", fromNode.Trace, fromTokens.Trace)
+	}
+	if len(fromNode.TraceEntries) == 0 || len(fromNode.TraceEntries) != len(fromTokens.TraceEntries) {
+		t.Fatalf("结构化追踪数量不正确: %+v", fromNode.TraceEntries)
+	}
+	root := fromNode.TraceEntries[0]
+	if root.Kind != rule.TraceKindGroup || root.Message != "AND" || root.Passed == nil || !*root.Passed {
+		t.Fatalf("根逻辑节点不正确: %+v", root)
+	}
+	if len(root.Children) != 2 {
+		t.Fatalf("根逻辑节点应包含两个子节点: %+v", root.Children)
+	}
+	tagLeaf := root.Children[0]
+	if tagLeaf.Kind != rule.TraceKindCondition || tagLeaf.Passed == nil || !*tagLeaf.Passed ||
+		!strings.Contains(tagLeaf.Message, "标签") {
+		t.Fatalf("条件叶子节点不正确: %+v", tagLeaf)
+	}
+	orNode := root.Children[1]
+	if orNode.Kind != rule.TraceKindGroup || orNode.Message != "OR" || len(orNode.Children) != 2 {
+		t.Fatalf("嵌套逻辑节点不正确: %+v", orNode)
+	}
+
+	encoded, err := json.Marshal(fromNode)
+	if err != nil {
+		t.Fatalf("序列化匹配结果失败: %v", err)
+	}
+	text := string(encoded)
+	if !strings.Contains(text, `"traceEntries"`) || !strings.Contains(text, `"kind":"group"`) ||
+		!strings.Contains(text, `"kind":"condition"`) {
+		t.Fatalf("匹配结果 JSON 缺少结构化追踪字段: %s", text)
+	}
+	if strings.Contains(text, `"Err"`) || strings.Contains(text, `"err"`) {
+		t.Fatalf("匹配结果 JSON 不应序列化错误接口: %s", text)
+	}
+
+	if result := eng.MatchNode(nil, context); result.Matched || result.Err == nil || !strings.Contains(result.Trace, "表达式树为空") {
+		t.Fatalf("空节点应返回错误结果: %+v", result)
+	}
+	if result := eng.MatchNode(node, nil); result.Matched || result.Err == nil || !strings.Contains(result.Trace, "匹配上下文不能为空") {
+		t.Fatalf("空上下文应返回错误结果: %+v", result)
 	}
 }
 

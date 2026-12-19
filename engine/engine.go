@@ -64,21 +64,48 @@ func (e *Engine) EvaluationMode() EvaluationMode {
 }
 
 type Result struct {
-	Matched bool
-	Trace   string
+	Matched      bool              `json:"matched"`
+	Trace        string            `json:"trace"`
+	TraceEntries []rule.TraceEntry `json:"traceEntries,omitempty"`
+	Err          error             `json:"-"`
 }
 
 func (e *Engine) Match(tokens []rule.Token, ctx *rule.Context) Result {
-	if len(tokens) == 0 || ctx == nil {
-		return Result{}
+	if len(tokens) == 0 {
+		err := fmt.Errorf("规则 Token 列表为空")
+		return Result{Trace: fmt.Sprintf("规则校验失败: %s\n", err), Err: err}
+	}
+	if ctx == nil {
+		err := fmt.Errorf("匹配上下文不能为空")
+		return Result{Trace: fmt.Sprintf("匹配上下文为空: %s\n", err), Err: err}
 	}
 	node, err := e.parse(tokens)
 	if err != nil {
-		return Result{Matched: false, Trace: fmt.Sprintf("规则校验失败: %s\n", err.Error())}
+		return Result{Trace: fmt.Sprintf("规则校验失败: %s\n", err), Err: err}
 	}
+	return e.matchNode(node, ctx)
+}
+
+func (e *Engine) MatchNode(node *rule.Node, ctx *rule.Context) Result {
+	if node == nil {
+		err := fmt.Errorf("表达式树不能为空")
+		return Result{Trace: "表达式树为空\n", Err: err}
+	}
+	if ctx == nil {
+		err := fmt.Errorf("匹配上下文不能为空")
+		return Result{Trace: fmt.Sprintf("匹配上下文为空: %s\n", err), Err: err}
+	}
+	return e.matchNode(node, ctx)
+}
+
+func (e *Engine) matchNode(node *rule.Node, ctx *rule.Context) Result {
 	trace := rule.NewTrace()
 	matched := e.Evaluate(node, ctx, trace)
-	return Result{Matched: matched, Trace: trace.String()}
+	return Result{
+		Matched:      matched,
+		Trace:        trace.String(),
+		TraceEntries: trace.Entries(),
+	}
 }
 
 func (e *Engine) RequiredSources(tokens []rule.Token) (condition.SourceSet, error) {

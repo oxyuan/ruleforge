@@ -1,9 +1,25 @@
 package rule
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 )
+
+type TraceKind string
+
+const (
+	TraceKindGroup     TraceKind = "group"
+	TraceKindCondition TraceKind = "condition"
+	TraceKindNote      TraceKind = "note"
+)
+
+type TraceEntry struct {
+	Kind     TraceKind    `json:"kind"`
+	Message  string       `json:"message"`
+	Passed   *bool        `json:"passed,omitempty"`
+	Children []TraceEntry `json:"children,omitempty"`
+}
 
 // Trace 以树形结构记录规则匹配链路：逻辑节点带结论标记与子树，条件节点带实际值、期望值与原因。
 type Trace struct {
@@ -12,6 +28,7 @@ type Trace struct {
 }
 
 type traceNode struct {
+	kind      TraceKind
 	message   string
 	passed    bool
 	hasResult bool
@@ -23,7 +40,7 @@ func NewTrace() *Trace {
 }
 
 func (t *Trace) Append(message string) {
-	t.appendNode(&traceNode{message: message})
+	t.appendNode(&traceNode{kind: TraceKindNote, message: message})
 }
 
 func (t *Trace) Appendf(format string, args ...any) {
@@ -32,6 +49,7 @@ func (t *Trace) Appendf(format string, args ...any) {
 
 func (t *Trace) AppendResult(passed bool, format string, args ...any) {
 	t.appendNode(&traceNode{
+		kind:      TraceKindCondition,
 		message:   fmt.Sprintf(format, args...),
 		passed:    passed,
 		hasResult: true,
@@ -39,7 +57,7 @@ func (t *Trace) AppendResult(passed bool, format string, args ...any) {
 }
 
 func (t *Trace) BeginGroup(label string) {
-	node := &traceNode{message: label, hasResult: true}
+	node := &traceNode{kind: TraceKindGroup, message: label, hasResult: true}
 	t.appendNode(node)
 	t.stack = append(t.stack, node)
 }
@@ -60,6 +78,36 @@ func (t *Trace) String() string {
 		writeTraceNode(&builder, root, "", i == len(t.roots)-1, true)
 	}
 	return builder.String()
+}
+
+func (t *Trace) Entries() []TraceEntry {
+	if t == nil {
+		return []TraceEntry{}
+	}
+	entries := make([]TraceEntry, 0, len(t.roots))
+	for _, root := range t.roots {
+		entries = append(entries, root.entry())
+	}
+	return entries
+}
+
+func (t *Trace) MarshalJSON() ([]byte, error) {
+	return json.Marshal(t.Entries())
+}
+
+func (n *traceNode) entry() TraceEntry {
+	entry := TraceEntry{Kind: n.kind, Message: n.message}
+	if n.hasResult {
+		passed := n.passed
+		entry.Passed = &passed
+	}
+	if len(n.children) > 0 {
+		entry.Children = make([]TraceEntry, 0, len(n.children))
+		for _, child := range n.children {
+			entry.Children = append(entry.Children, child.entry())
+		}
+	}
+	return entry
 }
 
 func (t *Trace) Reset() {

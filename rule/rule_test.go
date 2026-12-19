@@ -257,3 +257,56 @@ func TestTraceFormatting(t *testing.T) {
 		t.Fatalf("Appendf 输出不正确: %q", plain.String())
 	}
 }
+
+func TestTraceEntriesAndJSON(t *testing.T) {
+	trace := rule.NewTrace()
+	trace.BeginGroup("AND")
+	trace.AppendResult(true, "标签 等于 [1]")
+	trace.Append("右侧分支短路跳过")
+	trace.EndGroup(false)
+
+	entries := trace.Entries()
+	if len(entries) != 1 {
+		t.Fatalf("根条目数量不正确: %+v", entries)
+	}
+	root := entries[0]
+	if root.Kind != rule.TraceKindGroup || root.Message != "AND" || root.Passed == nil || *root.Passed {
+		t.Fatalf("逻辑节点条目不正确: %+v", root)
+	}
+	if len(root.Children) != 2 {
+		t.Fatalf("子条目数量不正确: %+v", root.Children)
+	}
+	if root.Children[0].Kind != rule.TraceKindCondition || root.Children[0].Passed == nil || !*root.Children[0].Passed {
+		t.Fatalf("条件条目不正确: %+v", root.Children[0])
+	}
+	if root.Children[1].Kind != rule.TraceKindNote || root.Children[1].Passed != nil {
+		t.Fatalf("说明条目不正确: %+v", root.Children[1])
+	}
+
+	encoded, err := json.Marshal(trace)
+	if err != nil {
+		t.Fatalf("序列化追踪失败: %v", err)
+	}
+	wantJSON := `[{"kind":"group","message":"AND","passed":false,"children":[` +
+		`{"kind":"condition","message":"标签 等于 [1]","passed":true},` +
+		`{"kind":"note","message":"右侧分支短路跳过"}]}]`
+	if string(encoded) != wantJSON {
+		t.Fatalf("追踪 JSON 不正确:\ngot:  %s\nwant: %s", encoded, wantJSON)
+	}
+	var decoded []rule.TraceEntry
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("反序列化追踪失败: %v", err)
+	}
+
+	empty := rule.NewTrace()
+	if entries := empty.Entries(); entries == nil || len(entries) != 0 {
+		t.Fatalf("空追踪应返回非 nil 空切片: %#v", entries)
+	}
+	if encoded, err := json.Marshal(empty); err != nil || string(encoded) != "[]" {
+		t.Fatalf("空追踪 JSON 应为空数组: %s %v", encoded, err)
+	}
+	var nilTrace *rule.Trace
+	if entries := nilTrace.Entries(); entries == nil || len(entries) != 0 {
+		t.Fatalf("nil 追踪应返回非 nil 空切片: %#v", entries)
+	}
+}
