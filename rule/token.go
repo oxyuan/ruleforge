@@ -199,11 +199,26 @@ func (c Component) Label() string {
 	}
 }
 
-var (
-	MembershipOperators          = []Operator{OpEqual, OpNotEqual, OpIn, OpNotIn}
-	EqualityOperators            = []Operator{OpEqual, OpNotEqual}
-	EqualOnlyOperators           = []Operator{OpEqual}
-	ContainmentOperators         = []Operator{OpIn, OpNotIn}
-	OrderingOperators            = []Operator{OpGreaterThan, OpGreaterThanOrEqual, OpLessThan, OpLessThanOrEqual}
-	EqualityAndOrderingOperators = []Operator{OpEqual, OpGreaterThan, OpGreaterThanOrEqual, OpLessThan, OpLessThanOrEqual}
-)
+func MembershipOperators() []Operator {
+	return []Operator{OpEqual, OpNotEqual, OpIn, OpNotIn}
+}
+
+func EqualityOperators() []Operator {
+	return []Operator{OpEqual, OpNotEqual}
+}
+
+func EqualOnlyOperators() []Operator {
+	return []Operator{OpEqual}
+}
+
+func ContainmentOperators() []Operator {
+	return []Operator{OpIn, OpNotIn}
+}
+
+func OrderingOperators() []Operator {
+	return []Operator{OpGreaterThan, OpGreaterThanOrEqual, OpLessThan, OpLessThanOrEqual}
+}
+
+func EqualityAndOrderingOperators() []Operator {
+	return []Operator{OpEqual, OpGreaterThan, OpGreaterThanOrEqual, OpLessThan, OpLessThanOrEqual}
+}

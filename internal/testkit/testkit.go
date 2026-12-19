@@ -46,7 +46,7 @@ func NewTagCondition() condition.Condition {
 			Code:      CodeTag,
 			Label:     "标签",
 			Component: rule.ComponentSelect,
-			Operators: rule.MembershipOperators,
+			Operators: rule.MembershipOperators(),
 			Scopes:    condition.NewScopeSet(ScopeSingle, ScopeShared),
 		},
 		func() *condition.ValueDomain[int] {
@@ -67,7 +67,7 @@ func NewPriorityCondition() condition.Condition {
 			Code:      CodePriority,
 			Label:     "优先级",
 			Component: rule.ComponentSelect,
-			Operators: rule.MembershipOperators,
+			Operators: rule.MembershipOperators(),
 			Scopes:    condition.NewScopeSet(ScopeSingle, ScopeShared),
 		},
 		func() *condition.ValueDomain[int] {
@@ -88,7 +88,7 @@ func NewStatusCondition() condition.Condition {
 			Code:      CodeStatus,
 			Label:     "状态",
 			Component: rule.ComponentSelect,
-			Operators: rule.MembershipOperators,
+			Operators: rule.MembershipOperators(),
 			Scopes:    condition.NewScopeSet(ScopeSingle, ScopeShared),
 		},
 		func() *condition.ValueDomain[int] {
@@ -108,7 +108,7 @@ func NewScoreCondition() condition.Condition {
 			Code:      CodeScore,
 			Label:     "评分",
 			Component: rule.ComponentInput,
-			Operators: rule.EqualityAndOrderingOperators,
+			Operators: rule.EqualityAndOrderingOperators(),
 			Scopes:    condition.NewScopeSet(ScopeSet),
 		},
 		func() *condition.ValueDomain[int] {
@@ -124,7 +124,7 @@ func NewOccurredAtCondition() condition.Condition {
 			Code:      CodeOccurredAt,
 			Label:     "发生时间",
 			Component: rule.ComponentDatePicker,
-			Operators: rule.OrderingOperators,
+			Operators: rule.OrderingOperators(),
 			Scopes:    condition.NewScopeSet(ScopeSet),
 		},
 		func() *condition.ValueDomain[time.Time] {
@@ -150,7 +150,7 @@ func NewReferenceDateCondition() condition.Condition {
 			Code:      CodeReferenceDate,
 			Label:     "基准时间",
 			Component: rule.ComponentSelect,
-			Operators: rule.OrderingOperators,
+			Operators: rule.OrderingOperators(),
 			Scopes:    condition.NewScopeSet(ScopeSet),
 		},
 		func() *condition.ValueDomain[int] {
@@ -198,7 +198,7 @@ func NewActivityCondition() condition.Condition {
 			Code:      CodeActivity,
 			Label:     "活跃状态",
 			Component: rule.ComponentSelect,
-			Operators: rule.ContainmentOperators,
+			Operators: rule.ContainmentOperators(),
 			Scopes:    condition.NewScopeSet(ScopeSet),
 			Sources:   []condition.Source{SourceActivity},
 		},
@@ -218,7 +218,7 @@ func NewAvailabilityCondition() condition.Condition {
 			Code:      CodeAvailability,
 			Label:     "可用状态",
 			Component: rule.ComponentSelect,
-			Operators: rule.EqualOnlyOperators,
+			Operators: rule.EqualOnlyOperators(),
 			Scopes:    condition.NewScopeSet(ScopeSet),
 			Sources:   []condition.Source{SourceAvailability},
 		},

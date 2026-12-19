@@ -16,7 +16,7 @@ func ExampleEngine_Match() {
 			Code:      1,
 			Label:     "等级",
 			Component: rule.ComponentSelect,
-			Operators: rule.MembershipOperators,
+			Operators: rule.MembershipOperators(),
 			Scopes:    condition.NewScopeSet("order"),
 		},
 		func() *condition.ValueDomain[int] {

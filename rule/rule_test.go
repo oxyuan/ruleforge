@@ -334,3 +334,23 @@ func TestTraceEntriesAndJSON(t *testing.T) {
 		t.Fatalf("nil 追踪应返回非 nil 空切片: %#v", entries)
 	}
 }
+
+func TestOperatorSetsReturnCopies(t *testing.T) {
+	first := rule.MembershipOperators()
+	first[0] = rule.OpGreaterThan
+	second := rule.MembershipOperators()
+	if !reflect.DeepEqual(second, []rule.Operator{rule.OpEqual, rule.OpNotEqual, rule.OpIn, rule.OpNotIn}) {
+		t.Fatalf("操作符集合应返回独立副本: %v", second)
+	}
+	sets := [][]rule.Operator{
+		rule.EqualityOperators(), rule.EqualOnlyOperators(), rule.ContainmentOperators(),
+		rule.OrderingOperators(), rule.EqualityAndOrderingOperators(),
+	}
+	for _, set := range sets {
+		for _, op := range set {
+			if !op.IsComparison() {
+				t.Fatalf("预置操作符集合只能包含比较操作符: %v", set)
+			}
+		}
+	}
+}
