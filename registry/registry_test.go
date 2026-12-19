@@ -86,6 +86,20 @@ func TestRegistryRejectsInvalidDefinitions(t *testing.T) {
 			wantErr: "条件操作符不受值域支持",
 		},
 		{
+			name: "数据源包含空值",
+			conditions: []condition.Condition{withSources(valid,
+				[]condition.Source{" "},
+			)},
+			wantErr: "条件数据源包含空值",
+		},
+		{
+			name: "数据源重复",
+			conditions: []condition.Condition{withSources(valid,
+				[]condition.Source{"activity", "activity"},
+			)},
+			wantErr: "条件数据源重复",
+		},
+		{
 			name: "值域选项重复",
 			conditions: []condition.Condition{withDomain(valid, condition.EnumDomain([]condition.Option{
 				{Value: "1", Label: "是"},
@@ -145,6 +159,11 @@ func withScopes(cond fixtureCondition, scopes ...condition.ScopeSet) fixtureCond
 
 func withDomain(cond fixtureCondition, domain condition.Domain) fixtureCondition {
 	cond.domain = domain
+	return cond
+}
+
+func withSources(cond fixtureCondition, sources []condition.Source) fixtureCondition {
+	cond.sources = sources
 	return cond
 }
 

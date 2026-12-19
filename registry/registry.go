@@ -79,7 +79,25 @@ func validateCondition(cond condition.Condition) error {
 	if err := validateOperators(cond, operators); err != nil {
 		return err
 	}
+	if err := validateSources(cond); err != nil {
+		return err
+	}
 	return validateOptions(cond, domain)
+}
+
+func validateSources(cond condition.Condition) error {
+	code := cond.Code()
+	seen := make(map[condition.Source]struct{})
+	for _, source := range cond.RequiredSources() {
+		if strings.TrimSpace(string(source)) == "" {
+			return fmt.Errorf("条件数据源包含空值 (code=%d)", code)
+		}
+		if _, ok := seen[source]; ok {
+			return fmt.Errorf("条件数据源重复 (code=%d): %s", code, source)
+		}
+		seen[source] = struct{}{}
+	}
+	return nil
 }
 
 func validateOperators(cond condition.Condition, operators []rule.Operator) error {
